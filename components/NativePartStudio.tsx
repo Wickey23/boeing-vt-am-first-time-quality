@@ -1,10 +1,10 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
-import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,type CadPart} from "@/lib/native-cad-part";
+import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
 import CadAssistant from "./CadAssistant";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
@@ -14,21 +14,31 @@ export default function NativePartStudio(){
  const [history,setHistory]=useState<CadPart[]>([DEFAULT_CAD_PART]),[index,setIndex]=useState(0);
  const [draft,setDraft]=useState<CadPart>(DEFAULT_CAD_PART),[url,setUrl]=useState<string>();
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [previewDraft,setPreviewDraft]=useState(false);
+ const importInput=useRef<HTMLInputElement>(null);
+ const [previewError,setPreviewError]=useState("");
  const current=history[index];
  const dirty=JSON.stringify(current)!==JSON.stringify(draft);
+ const previewing=dirty&&previewDraft;
+ const displayedPart=previewing?draft:current;
  useEffect(()=>{
-  try{const raw=localStorage.getItem(KEY);if(raw){const p=validateCadPart(JSON.parse(raw));setHistory([p]);setDraft(p);}}
+  try{const raw=localStorage.getItem(KEY);if(raw){const d=readCadDocument(JSON.parse(raw));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);}}
   catch{setError("Saved part could not be restored.");}
  },[]);
  useEffect(()=>{
-  try{const next=URL.createObjectURL(new Blob([cadPartStl(current)],{type:"model/stl"}));setUrl(next);return()=>URL.revokeObjectURL(next);}
-  catch(e){setUrl(undefined);setError(e instanceof Error?e.message:"Cannot render part.");}
- },[current]);
+  try{const next=URL.createObjectURL(new Blob([cadPartStl(displayedPart)],{type:"model/stl"}));setUrl(next);setPreviewError("");return()=>URL.revokeObjectURL(next);}
+  catch(e){setUrl(undefined);setPreviewError(e instanceof Error?e.message:"Cannot render part.");}
+ },[displayedPart]);
  function apply(){
-  try{const p=validateCadPart(draft);setHistory(items=>[...items.slice(0,index+1),p]);setIndex(index+1);setError("");setNotice("Feature regenerated.");}
+  try{const p=validateCadPart(draft);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);setError("");setNotice("Feature regenerated.");}
   catch(e){setError(e instanceof Error?e.message:"Invalid feature.");}
  }
- function move(i:number){setIndex(i);setDraft(history[i]);setError("");setNotice("");}
+ function move(i:number){setIndex(i);setDraft(history[i]);setPreviewDraft(false);setError("");setNotice("");}
+ async function openDocument(file:File){
+  if(!window.confirm("Open this editable part and replace the current Part Studio document?"))return;
+  try{if(file.size>1024*1024)throw Error("CAD document exceeds 1 MB.");const d=readCadDocument(JSON.parse(await file.text()));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);setPreviewDraft(false);setError("");setNotice("Editable CAD document opened.");}
+  catch(e){setError(e instanceof Error?e.message:"Cannot open CAD document.");}
+ }
  function download(name:string,data:string,type:string){
   const u=URL.createObjectURL(new Blob([data],{type})),el=document.createElement("a");
   el.href=u;el.download=name;el.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
@@ -49,9 +59,11 @@ export default function NativePartStudio(){
   <nav aria-label="Part Studio commands" style={{display:"flex",flexWrap:"wrap",gap:6,padding:8,borderBottom:"1px solid #aebdca"}}>
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}>Redo</button>
-   <button style={buttonStyle} disabled={dirty} onClick={()=>{try{localStorage.setItem(KEY,JSON.stringify(current));setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}>Save part</button>
+   <button style={buttonStyle} disabled={dirty} onClick={()=>{try{localStorage.setItem(KEY,JSON.stringify(cadDocument(history,index)));setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}>Save part</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current),cadPartStl(current),"model/stl")}>Export STL</button>
-   <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(current,null,2),"application/json")}>Export editable part</button>
+   <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json")}>Export editable part</button>
+   <button style={buttonStyle} onClick={()=>importInput.current?.click()}>Open editable part</button>
+   <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
    <button style={buttonStyle} disabled={dirty||!a.ready} onClick={analyze}>Analyze current revision</button>
   </nav>
   <div style={{display:"flex",flexWrap:"wrap",flex:1,gap:1}}>
@@ -60,6 +72,8 @@ export default function NativePartStudio(){
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
+    {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
+    {previewError&&<p role="alert">{previewError}</p>}
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
    </section>
    <section aria-label="Feature properties" style={{background:"#f6f8fb",padding:16,flex:"0 1 280px",minWidth:220}}>
@@ -69,12 +83,12 @@ export default function NativePartStudio(){
      <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>setDraft(p=>({...p,profile:e.target.value as CadPart["profile"]}))}><option value="rectangle">Rectangle</option><option value="circle">Circle</option></select></label>
      {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:[["diameterMm","Diameter (mm)"]]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>setDraft(p=>({...p,[key]:Number(e.target.value)}))}/></label>)}
      <button style={buttonStyle} disabled={!dirty} type="submit">Regenerate part</button>
-     {dirty&&<button type="button" style={buttonStyle} onClick={()=>setDraft(current)}>Discard edits</button>}
+     {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);}}>Discard edits</button></>}
     </form>
     <p style={{fontSize:12}}>Zero hole diameter disables the hole. All dimensions are millimeters. This first CAD implementation generates tessellated solid geometry, not a precise B-rep or STEP model.</p>
     {dirty&&<p role="status">Unapplied changes. Regenerate before export or analysis.</p>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-    <CadAssistant current={draft} onDraft={part=>{setDraft(part);setNotice("Proposal loaded. Review and regenerate to apply.");setError("");}}/>
+    <CadAssistant current={draft} onDraft={part=>{setDraft(part);setPreviewDraft(true);setNotice("Proposal loaded. Review the draft preview and regenerate to apply.");setError("");}}/>
    </section>
   </div>
  </main>;
