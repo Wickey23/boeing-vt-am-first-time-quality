@@ -2,6 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
+import {preparePlasticDisplayMesh} from "../lib/lpbf-plastic-display-mesh";
+import {prepareMechanicalSurface} from "../lib/lpbf-mechanical-surface";
 import {runRegisteredPlasticMeshHistory,prepareRegisteredPlasticMeshHistory} from "../lib/lpbf-registered-plastic-mesh-history";
 import {runRegisteredThermalMeshHistory} from "../lib/lpbf-registered-thermal-mesh-history";
 import {runRegisteredThermalSectionHistory} from "../lib/lpbf-registered-thermal-section-history";
@@ -224,4 +226,23 @@ test("M11 registered J2 history uses actual thermal fields and commits clamped s
  await assert.rejects(runRegisteredPlasticMeshHistory(input,{...request,referenceFrame:0}),/activation/);
  await assert.rejects(runRegisteredPlasticMeshHistory(input,{...request,acknowledgeStressFreeReset:false}),/reset assumption/);
  assert.throws(()=>prepareRegisteredPlasticMeshHistory({...replay,thermal:{...replay.thermal,sourceSha256:"0".repeat(64)}},request),/identity/);
+});
+
+test("M11 nonlinear display uses computed element fields and undeformed/deformed shared nodes",async()=>{
+ const input=await setup();
+ const report=await runRegisteredPlasticMeshHistory(input,{referenceFrame:1,releaseFrame:2,acknowledgeStressFreeReset:true,
+ material:{youngsModulusMPa:200000,poissonRatio:.3,initialYieldMPa:400,hardeningMPa:50000,thermalExpansionPerK:1e-5,sourceLabel:"Synthetic display benchmark"}});
+ const mesh=preparePlasticDisplayMesh(report,2);
+ assert.equal(mesh.cellResults.length,8);
+ assert.equal(mesh.maxEquivalentPlasticStrain,0);
+ for(const [i,c] of mesh.cellResults.entries()){
+  const els=report.steps[2].elements.filter(e=>e.cell===i);
+  const volume=els.reduce((n,e)=>n+e.volumeMm3,0);
+  assert.equal(c.meanVonMisesMPa,els.reduce((n,e)=>n+e.volumeMm3*e.vonMisesMPa,0)/volume);
+ }
+ const a=prepareMechanicalSurface(mesh,.5,.5,0,"plastic"),b=prepareMechanicalSurface(mesh,.5,.5,1000,"plastic");
+ assert.equal(a.length,24);assert.equal(b.length,24);
+ assert.ok(a.every(f=>f.values.every(v=>v===0)));
+ assert.deepEqual(a.map(f=>f.values),b.map(f=>f.values));
+ assert.ok(b.some((f,i)=>JSON.stringify(f.vertices)!==JSON.stringify(a[i].vertices)));
 });
