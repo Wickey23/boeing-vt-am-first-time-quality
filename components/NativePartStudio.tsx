@@ -6,6 +6,7 @@ import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
 import {DEFAULT_CAD_PART,validateCadPart,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
 import {verifiedCadExport,type CadMeshVerification} from "@/lib/cad-mesh-verification";
+import CadRevisionComparison from "./CadRevisionComparison";
 import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
 import CadPatternEditor from "./CadPatternEditor";
@@ -112,6 +113,7 @@ export default function NativePartStudio(){
     {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
     {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
+    <CadRevisionComparison history={history} index={index}/>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
     {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
