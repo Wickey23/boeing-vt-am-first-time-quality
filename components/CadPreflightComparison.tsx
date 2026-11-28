@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import CadDesignRecommendations from "./CadDesignRecommendations";
 import CadVariantExperiment from "./CadVariantExperiment";
 import CadProcessThermalComparison from "./CadProcessThermalComparison";
+import CadMovingThermalComparison from "./CadMovingThermalComparison";
 import type {CadPart} from "@/lib/native-cad-part";
 import {DEFAULT_CAD_PREFLIGHT,type CadPreflightSettings,type compareCadPreflight} from "@/lib/cad-preflight-comparison";
 type Result=Awaited<ReturnType<typeof compareCadPreflight>>;
@@ -46,6 +47,7 @@ export default function CadPreflightComparison({baseline,candidate,baselineIndex
   </div>}
   <CadDesignRecommendations part={candidate} settings={settings} onSelectOrientation={rotationDeg=>setSettings(s=>({...s,rotationDeg}))}/>
   <CadProcessThermalComparison baseline={baseline} candidate={candidate} settings={settings} baselineIndex={baselineIndex} candidateIndex={candidateIndex}/>
+  <CadMovingThermalComparison baseline={baseline} candidate={candidate} settings={settings} baselineIndex={baselineIndex} candidateIndex={candidateIndex}/>
   <CadVariantExperiment part={candidate} settings={settings} onLoadDraft={onLoadDraft}/>
  </section>;
 }
