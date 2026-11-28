@@ -25,13 +25,15 @@ export async function cadRevisionEvidence(part:CadPart){
   triangles:verification.mesh.triangles,
   openEdges:verification.mesh.openEdges,
   nonManifoldEdges:verification.mesh.nonManifoldEdges,
+  degenerateTriangles:verification.mesh.degenerateTriangles??0,
+  nonManifoldVertices:verification.mesh.nonManifoldVertices??0,
   connectedShells:verification.mesh.disconnectedShells,
   relativeVolumeError:verification.relativeVolumeError,
   relativeVolumeTolerance:CAD_VOLUME_RELATIVE_TOLERANCE,
   activeThroughHoles:expanded.holes.length+(active.holeDiameterMm>0?1:0),
   activeSurfaceFeatures:expanded.surfaceFeatures.length,
   reviewFindings:verification.mesh.findings,
-  limitation:"Geometry integrity only; no manufacturing, material, structural or certification conclusion."
+  limitation:"Edge and vertex topology and nominal volume checks only; no self-intersection certification or manufacturing, material, structural or certification conclusion."
  };
 }
 export async function compareCadRevisions(baseline:CadPart,candidate:CadPart){
