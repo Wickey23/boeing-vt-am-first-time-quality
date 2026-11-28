@@ -8,7 +8,7 @@ Replicad with replicad-opencascadejs, hosted locally in a dedicated worker. Refe
 - https://replicad.pages.dev/docs/api/functions/makeBox/
 - https://replicad.pages.dev/docs/api/functions/makeCylinder/
 - https://replicad.pages.dev/docs/api/classes/3DShape/
-- https://replicad.pages.dev/docs/api/functions/measureShapeVolumeProperties/
+- https://replicad.pages.dev/docs/api/functions/measureVolume/
  
 Before dependency installation, review the published versions and license terms (Replicad MIT; its customized OpenCascade package LGPL-2.1-only as listed by npm), including redistribution obligations. Pin compatible versions and commit the generated npm lockfile. Do not use remote CDN code or transmit engineering geometry off device.
  
@@ -23,4 +23,4 @@ lib/cad-precision-kernel.ts translates validated CAD definitions into analytic b
 5. Enable STEP export only for verified supported modes; retain the existing validated STL route for engineering analysis. No silent faceted substitution.
 6. Extend supported operations after benchmark success; arbitrary Boolean editing and persistent face/edge identities remain separate work.
  
-Existing tests use mock kernel handles and do not prove OpenCascade initialization, Boolean success or STEP validity.
+The isolated qualification script checks real cut/fuse operand ownership, analytic volume (1e-5 relative), one solid, all six bounding coordinates (1e-4 mm), STEP re-import and output SHA-256 for each fixture. Bounding and volume agreement are necessary but not sufficient for full B-rep validity or interoperability. The public Replicad source indicates cut/fuse return new shapes; actual pinned-package behavior must pass the runtime test. The runtime qualification remains unexecuted in the current development environment because npm registry access is unavailable and no CI run was returned. Mock tests do not prove actual OpenCascade behavior. STEP export remains disabled until the real runtime and independent CAD checks succeed.
