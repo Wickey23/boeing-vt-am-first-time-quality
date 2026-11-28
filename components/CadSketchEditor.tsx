@@ -1,6 +1,7 @@
 "use client";
 import {useState} from "react";
 import {validatePolygon,type CadVertex} from "@/lib/cad-polygon";
+import {activeCadDefinition} from "@/lib/cad-feature-state";
 import {expandCadPatterns} from "@/lib/cad-patterns";
 import type {CadPart} from "@/lib/native-cad-part";
 import {snapSketchPoint,sketchDimensionPatch,type SketchPoint,type SketchTool} from "@/lib/cad-sketch";
@@ -11,7 +12,7 @@ export default function CadSketchEditor({part,onChange}:{part:CadPart;onChange:(
  const half=span/2,scale=280/span;
  const width=part.profile==="rectangle"?part.widthMm:part.diameterMm,length=part.profile==="rectangle"?part.lengthMm:part.diameterMm;
  let shownHoles=part.holes??[],shownFeatures=part.surfaceFeatures??[];
- try{const expanded=expandCadPatterns(part);shownHoles=expanded.holes;shownFeatures=expanded.surfaceFeatures;}catch{}
+ try{const expanded=expandCadPatterns(activeCadDefinition(part));shownHoles=expanded.holes;shownFeatures=expanded.surfaceFeatures;}catch{}
  const valid=(n:number)=>Number.isFinite(n)&&n>0;
  const point=(e:React.PointerEvent<SVGSVGElement>)=>{
   const matrix=e.currentTarget.getScreenCTM();
@@ -35,7 +36,7 @@ export default function CadSketchEditor({part,onChange}:{part:CadPart;onChange:(
    {Array.from({length:11},(_,i)=>10+i*28).map(p=><g key={p}><path d={`M${p} 10V290 M10 ${p}H290`} stroke="#e0e8ef" strokeWidth=".65"/></g>)}
    <path d="M10 150H290 M150 10V290" stroke="#91a6b9" strokeDasharray="4 3"/>
    {part.profile==="polygon"?<polygon points={(part.vertices??[]).map(p=>`${150+p.xMm*scale},${150-p.yMm*scale}`).join(" ")} fill="#91badb" fillOpacity=".24" stroke="#285d86"/>:valid(width)&&valid(length)&&(part.profile==="rectangle"?<rect x={150-width*scale/2} y={150-length*scale/2} width={width*scale} height={length*scale} fill="#91badb" fillOpacity=".24" stroke="#285d86"/>:<circle cx="150" cy="150" r={width*scale/2} fill="#91badb" fillOpacity=".24" stroke="#285d86"/>)}
-   {valid(part.holeDiameterMm)&&<circle cx="150" cy="150" r={part.holeDiameterMm*scale/2} fill="#fff" stroke="#285d86"/>}
+   {!(part.suppressedIds??[]).includes("center")&&valid(part.holeDiameterMm)&&<circle cx="150" cy="150" r={part.holeDiameterMm*scale/2} fill="#fff" stroke="#285d86"/>}
    {shownHoles.filter(h=>valid(h.diameterMm)&&Number.isFinite(h.xMm)&&Number.isFinite(h.yMm)).map(h=><circle key={h.id} cx={150+h.xMm*scale} cy={150-h.yMm*scale} r={h.diameterMm*scale/2} fill="#fff" stroke="#285d86"/>)}
    {shownFeatures.filter(f=>valid(f.diameterMm)&&Number.isFinite(f.xMm)&&Number.isFinite(f.yMm)).map(f=><circle key={f.id} cx={150+f.xMm*scale} cy={150-f.yMm*scale} r={f.diameterMm*scale/2} fill={f.kind==="boss"?"#91badb":"#fff"} fillOpacity={f.kind==="boss"?".6":"1"} stroke="#285d86" strokeDasharray={f.kind==="pocket"?"3 2":undefined}/>)}
    {tool==="polygon"&&<><polyline points={[...vertices,...(hover?[{xMm:hover.x,yMm:hover.y}]:[])].map(p=>`${150+p.xMm*scale},${150-p.yMm*scale}`).join(" ")} fill="none" stroke="#e59a32" strokeWidth="1.4"/>{vertices.map((v,i)=><circle key={i} cx={150+v.xMm*scale} cy={150-v.yMm*scale} r="2.5" fill="#e59a32"/>)}</>}
