@@ -8,6 +8,8 @@ on:
       - 'tests/**'
       - 'package*.json'
       - 'tsconfig.json'
+      - 'scripts/*ticker-build.sh'
+      - 'vercel.json'
       - '.github/workflows/engineering-verification.yml'
   push:
     branches: [main]
@@ -18,6 +20,8 @@ on:
       - 'tests/**'
       - 'package*.json'
       - 'tsconfig.json'
+      - 'scripts/*ticker-build.sh'
+      - 'vercel.json'
       - '.github/workflows/engineering-verification.yml'
   workflow_dispatch:
 permissions:
@@ -35,6 +39,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Verify ticker-only deployment guard
+        run: sh scripts/test-ignore-ticker-build.sh
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
