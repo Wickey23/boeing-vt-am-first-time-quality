@@ -13,6 +13,9 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
 }){
  const [state,setState]=useState<{result:LpbfPreflight|null;error:string;status:"idle"|"running"|"done"|"failed"}>({
   result:null,error:"",status:"idle"});
+ const [useConfiguredLayer,setUseConfiguredLayer]=useState(false);
+ const [layerHeightMm,setLayerHeightMm]=useState(.04);
+ const [sectionPage,setSectionPage]=useState(0);
  const job=useRef(0),worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const summary=useRef(onSummary);summary.current=onSummary;
  useEffect(()=>{
@@ -20,6 +23,7 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
   worker.current?.terminate();worker.current=null;
   if(timer.current)clearTimeout(timer.current);
   onFocus([]);
+  setSectionPage(0);
   summary.current?.(null);
   setState({result:null,error:"",status:file&&confirmed&&partHash?"running":"idle"});
   if(!file||!partHash||!confirmed)return;
@@ -56,7 +60,7 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
      summary.current?.(null);
     };
     w.postMessage({source:bytes,sourceSha256:partHash,unitScaleToMm:unitScale,
-     rotationDeg,envelopeMm,overhangThresholdDeg},[bytes]);
+     rotationDeg,envelopeMm,overhangThresholdDeg,layerHeightMm:useConfiguredLayer?layerHeightMm:undefined},[bytes]);
    }catch{
     if(active&&id===job.current)setState({result:null,status:"failed",error:"Unable to read STL for risk screening."});
    }
@@ -64,8 +68,13 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
   return()=>{active=false;job.current++;worker.current?.terminate();worker.current=null;
    if(timer.current)clearTimeout(timer.current);};
  },[file,partHash,unitScale,confirmed,rotationDeg.x,rotationDeg.y,rotationDeg.z,
-   envelopeMm.x,envelopeMm.y,envelopeMm.z,overhangThresholdDeg]);
+   envelopeMm.x,envelopeMm.y,envelopeMm.z,overhangThresholdDeg,useConfiguredLayer,layerHeightMm]);
  const result=state.result;
+ const samples=result?.sections?.samples??[];
+ const peak=Math.max(1e-12,...samples.map(s=>s.areaMm2));
+ const stride=Math.max(1,Math.ceil(samples.length/128));
+ const chartSamples=Array.from({length:Math.ceil(samples.length/stride)},(_,i)=>Math.max(...samples.slice(i*stride,(i+1)*stride).map(s=>s.areaMm2)));
+ const pageCount=Math.max(1,Math.ceil(samples.length/100));
  const blockers=result?.findings.filter(f=>f.severity==="blocker")??[];
  const alerts=result?.findings.filter(f=>f.severity==="attention")??[];
  const unknowns=result?.findings.filter(f=>f.severity==="unassessed")??[];
@@ -91,6 +100,8 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
      <input type="number" aria-label="Risk preflight overhang angle" min="0" max="89" step="1" value={overhangThresholdDeg}
       onChange={e=>{const n=Number(e.target.value);if(Number.isFinite(n)&&n>=0&&n<=89)onAngleChange?.(n);}}/></label>
    </div>
+   <label><input type="checkbox" checked={useConfiguredLayer} onChange={e=>setUseConfiguredLayer(e.target.checked)}/> Use configured machine layer height for section sampling</label>
+   {useConfiguredLayer&&<label>Layer height (mm, assumed)<input type="number" aria-label="Risk preflight layer height" min=".001" max="1" step=".001" value={layerHeightMm} onChange={e=>{const n=Number(e.target.value);if(Number.isFinite(n)&&n>=.001&&n<=1)setLayerHeightMm(n);}}/></label>}
    <p className="oaSubtle">Changing a value invalidates the prior geometry screen and runs a fresh source-hashed preflight. The angle is a review threshold, not a universal support rule.</p>
   </details>
   {!confirmed&&<p className="oaSubtle">Mesh topology is inspected automatically. Confirm the STL units and dimensions above to calculate location-specific down-facing regions and build-frame constraints. No external AI call is made.</p>}
@@ -114,18 +125,18 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
    </article>)}
    {result.sections?<details className="oaPreflightAssumptions">
     <summary>Physical build cross-sections ({result.sections.samples.length} sample planes)</summary>
-    <p className="oaSubtle">Measured STL plane intersections at {result.sections.spacingMm.toPrecision(4)} mm spacing. This is a coarse geometry profile, not the machine layer height, toolpath or predicted thermal history.</p>
+    <p className="oaSubtle">Measured STL plane intersections at {result.sections.spacingMm.toPrecision(4)} mm spacing. {result.sections.mode==="configured-layer"?"Configured layer midpoint geometry; final layer may be partial.":"Coarse sampled geometry; not machine-layer resolution."} Not a toolpath or thermal prediction.</p>
+    {result.sections.fallbackReason&&<p role="status" className="oaSubtle">{result.sections.fallbackReason} Showing a coarse profile instead.</p>}
+    <p className="oaSubtle">Chart groups use maximum section area when more than 128 planes are present.</p>
     <div style={{display:"flex",alignItems:"flex-end",gap:1,height:100,borderBottom:"1px solid currentColor"}} role="img" aria-label="Cross-sectional area profile from bottom to top of build">
-     {result.sections.samples.map((sample,i)=>{
-      const peak=Math.max(...result.sections!.samples.map(s=>s.areaMm2),1e-12);
-      return <div key={i} title={sample.heightMm.toFixed(3)+" mm: "+sample.areaMm2.toFixed(3)+" mm²"} style={{flex:1,minWidth:0,height:(100*sample.areaMm2/peak)+"%",background:"#4784a8"}}/>;
-     })}
+     {chartSamples.map((area,i)=><div key={i} title={area.toFixed(3)+" mm²"} style={{flex:1,minWidth:0,height:(100*area/peak)+"%",background:"#4784a8"}}/>)}
     </div>
     <p className="oaSubtle">Bottom → top of build · area range {Math.min(...result.sections.samples.map(s=>s.areaMm2)).toPrecision(4)}–{Math.max(...result.sections.samples.map(s=>s.areaMm2)).toPrecision(4)} mm².</p>
     <div style={{maxHeight:200,overflow:"auto"}}><table style={{width:"100%",fontSize:12,textAlign:"right"}}>
      <thead><tr><th>Height (mm)</th><th>Area (mm²)</th><th>Contour (mm)</th></tr></thead>
-     <tbody>{result.sections.samples.map((s,i)=><tr key={i}><td>{s.heightMm.toFixed(3)}</td><td>{s.areaMm2.toFixed(3)}</td><td>{s.contourLengthMm.toFixed(3)}</td></tr>)}</tbody>
+     <tbody>{samples.slice(sectionPage*100,(sectionPage+1)*100).map((s,i)=><tr key={i}><td>{s.heightMm.toFixed(3)}</td><td>{s.areaMm2.toFixed(3)}</td><td>{s.contourLengthMm.toFixed(3)}</td></tr>)}</tbody>
     </table></div>
+    {pageCount>1&&<div><button type="button" disabled={sectionPage===0} onClick={()=>setSectionPage(p=>p-1)}>Previous</button> Page {sectionPage+1} of {pageCount} <button type="button" disabled={sectionPage>=pageCount-1} onClick={()=>setSectionPage(p=>p+1)}>Next</button></div>}
     <p className="oaSubtle">The source-hashed JSON includes all sample values. Small features between sample planes may be missed; no unsupported-island, recoater or distortion prediction is implied.</p>
    </details>:<p className="oaSubtle">Physical section profile unavailable: a single closed, consistently oriented solid STL is required.</p>}
    <details className="oaPreflightUnassessed">
