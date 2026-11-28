@@ -8,6 +8,7 @@ on:
       - 'scripts/compare-nist-in718-hardening.py'
       - 'scripts/audit-nist-in718-specimen-workbook.py'
       - 'scripts/audit-nist-in718-instrument.py'
+      - 'scripts/reconstruct-nist-in718-tensile.py'
       - '.github/workflows/nist-in718-tensile-source-audit.yml'
   workflow_dispatch:
 permissions:
@@ -33,6 +34,8 @@ jobs:
         run: python scripts/audit-nist-in718-specimen-workbook.py
       - name: Inspect original instrument channel schema
         run: python scripts/audit-nist-in718-instrument.py
+      - name: Reconstruct tensile curves from original instrument channels
+        run: python scripts/reconstruct-nist-in718-tensile.py
       - name: Preserve originals and audit
         if: always()
         uses: actions/upload-artifact@v4
