@@ -6,6 +6,7 @@ import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
 import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
 import CadAssistant from "./CadAssistant";
+import CadSketchEditor from "./CadSketchEditor";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
 const KEY="orientai-native-part-v1";
@@ -15,6 +16,7 @@ export default function NativePartStudio(){
  const [draft,setDraft]=useState<CadPart>(DEFAULT_CAD_PART),[url,setUrl]=useState<string>();
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
  const [previewDraft,setPreviewDraft]=useState(false);
+ const [sketchOpen,setSketchOpen]=useState(false);
  const importInput=useRef<HTMLInputElement>(null);
  const [previewError,setPreviewError]=useState("");
  const current=history[index];
@@ -57,6 +59,7 @@ export default function NativePartStudio(){
    <strong>ORIENTAI · Part Studio</strong><Link href="/copilot/workbench" style={{color:"#e1ecf6"}}>Engineering workspace</Link><span>{current.name}</span>
   </header>
   <nav aria-label="Part Studio commands" style={{display:"flex",flexWrap:"wrap",gap:6,padding:8,borderBottom:"1px solid #aebdca"}}>
+   <button style={buttonStyle} type="button" aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}>Redo</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>{try{localStorage.setItem(KEY,JSON.stringify(cadDocument(history,index)));setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}>Save part</button>
@@ -72,9 +75,11 @@ export default function NativePartStudio(){
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
+    {sketchOpen?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>({...p,...patch}));setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
+    </>}
    </section>
    <section aria-label="Feature properties" style={{background:"#f6f8fb",padding:16,flex:"0 1 280px",minWidth:220}}>
     <h2 style={{fontSize:17}}>Sketch & extrusion</h2>
