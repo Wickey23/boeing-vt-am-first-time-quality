@@ -17,12 +17,12 @@ export function localCadProposal(prompt:string,current:CadPart):CadProposal{
  if(rectangle)part={...DEFAULT_CAD_PART,name:"Rectangular plate",widthMm:Number(rectangle[1]),lengthMm:Number(rectangle[2]),depthMm:Number(rectangle[3]),holeDiameterMm:Number(rectangle[4]??0)};
  else if(circle)part={...DEFAULT_CAD_PART,name:"Circular part",profile:"circle",diameterMm:Number(circle[1]),depthMm:Number(circle[2]),holeDiameterMm:Number(circle[3]??0)};
  else if(addHole){
-  if(current.profile==="revolve"||current.profile==="loft")return {part:null,message:"This operation is unavailable for radial or loft definitions. Edit the defining sections instead."};
+  if(current.profile==="revolve"||current.profile==="loft"||current.profile==="sweep")return {part:null,message:"This operation is unavailable for radial, loft or sweep definitions. Edit the defining sections instead."};
   const ids=new Set((current.holes??[]).map(h=>h.id));let i=1;while(ids.has("hole-"+i))i++;
   part={...current,holes:[...(current.holes??[]),{id:"hole-"+i,diameterMm:Number(addHole[1]),xMm:Number(addHole[2]),yMm:Number(addHole[3])}]};
  }
  else if(edit){
-  if(current.profile==="revolve"||current.profile==="loft")return {part:null,message:"Edit the defining radial or loft section coordinates instead of inactive extrusion dimensions."};
+  if(current.profile==="revolve"||current.profile==="loft"||current.profile==="sweep")return {part:null,message:"Edit the defining radial, loft or sweep parameters instead of inactive extrusion dimensions."};
   const keys={width:"widthMm",length:"lengthMm",diameter:"diameterMm",depth:"depthMm",thickness:"depthMm","hole diameter":"holeDiameterMm"} as const;
   const key=keys[edit[1] as keyof typeof keys];
   if((current.profile==="circle"&&(key==="widthMm"||key==="lengthMm"))||(current.profile==="rectangle"&&key==="diameterMm")||(current.profile==="polygon"&&["widthMm","lengthMm","diameterMm"].includes(key)))return {part:null,message:"That dimension does not apply to the current sketch profile."};
