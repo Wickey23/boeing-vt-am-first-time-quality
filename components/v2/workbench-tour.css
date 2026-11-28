@@ -25,3 +25,6 @@
 .oaTourDialog button:disabled{opacity:.5;cursor:not-allowed}
 .oaTourDialog :is(button,select):focus-visible,.oaTourTrigger:focus-visible{outline:2px solid #245f9b;outline-offset:2px}
 @media(max-width:580px){.oaTourTrigger{padding:5px 7px;font-size:11px}.oaTourTrigger span:not(.oaTourNew){max-width:84px;overflow:hidden;text-overflow:ellipsis}.oaTourBody{padding:15px}.oaTourTop,.oaTourFooter{padding:10px 12px}.oaTourDialog{max-height:calc(100dvh - 16px)}}
+
+.oaTourTopActions{display:flex;align-items:center;gap:10px;min-width:0}
+@media(max-width:580px){.oaTourTrigger span:not(.oaTourNew){display:none}.oaTourTrigger{min-width:34px;justify-content:center}.oaTourTopActions .oaResearchLabel{display:none}}
