@@ -46,6 +46,7 @@ export default function CadAssistant({current,onDraft}:{current:CadPart;onDraft:
     {proposal.part.profile==="polygon"&&<><dt>Ordered XY vertices</dt>{(proposal.part.vertices??[]).map((v,i)=><dd key={i}>{i+1}: ({v.xMm}, {v.yMm}) mm</dd>)}</>}
     <dt>Extrusion</dt><dd>{proposal.part.depthMm} mm</dd><dt>Centered through-hole</dt><dd>{proposal.part.holeDiameterMm||"None"} {proposal.part.holeDiameterMm?"mm":""}</dd>
    <dt>Positioned through-holes</dt><dd>{(proposal.part.holes??[]).length}</dd>{(proposal.part.holes??[]).map(h=><dd key={h.id}>Ø {h.diameterMm} mm at X {h.xMm}, Y {h.yMm} mm</dd>)}
+   <dt>Top-face features</dt><dd>{(proposal.part.surfaceFeatures??[]).length}</dd>{(proposal.part.surfaceFeatures??[]).map(f=><dd key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} · Ø {f.diameterMm} × {f.heightMm} mm at X {f.xMm}, Y {f.yMm}</dd>)}
    </dl>{comparison&&<div style={{fontSize:12,border:"1px solid #aebdca",padding:8}}><strong>Nominal solid volume</strong><p>{comparison.before.toFixed(2)} → {comparison.after.toFixed(2)} mm³</p><p>Change: {((comparison.after/comparison.before-1)*100).toFixed(1)}%</p><small>Analytical sketch volume only, not manufacturing cost, print time or strength.</small></div>}<button type="button" disabled={proposalBase!==base} onClick={()=>{if(proposal.part&&proposalBase===base){onDraft(proposal.part);setProposal(null);}}}>Load proposal into editable draft</button>
    {proposalBase!==base&&<small>Part changed. Request a new proposal.</small>}</>}
   </div>}
