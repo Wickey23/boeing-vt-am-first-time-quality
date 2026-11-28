@@ -381,7 +381,7 @@ export default function ProfessionalStudy(){
    style={{"--ps-viewer-width":activeViewerPercent+"%"} as CSSProperties}
    aria-label="ORIENTAI professional engineering workbench">
   {cadLayout&&<div className="psCadRibbon" role="region" aria-label="CAD analysis commands">
-   <div className="psCadGroup"><button type="button" onClick={()=>partFileInput.current?.click()}><FileUp size={17}/>Import STL</button>
+   <div className="psCadGroup"><button type="button" onClick={()=>partFileInput.current?.click()}><FileUp size={17}/>Import STL</button><Link href="/cad" title="Create and edit a native parametric part">Part Studio</Link>
     <button type="button" onClick={()=>{setCameraView("iso");setViewerReset(n=>n+1);}}><Maximize2 size={17}/>Fit model</button></div>
    <div className="psCadGroup">{stageEntries.map(({id,label,Icon})=><button type="button" key={id}
     aria-pressed={stage===id&&!studyHidden} onClick={()=>{setStage(id);setCompactPropertiesOpen(true);setStudyHidden(false);setViewerExpanded(false);stageScroll.current?.scrollTo({top:0,behavior:"instant"});}}>
