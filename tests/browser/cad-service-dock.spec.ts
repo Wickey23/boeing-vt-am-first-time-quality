@@ -100,3 +100,41 @@ test("editing thermal conditions clears completed service contours and requires 
  await approval.check();
  await expect(run).toBeEnabled();
 });
+
+test("cancelled service study releases the worker and can restart with new approval",async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1600,height:950});
+ await page.goto("/copilot/workbench");
+ await page.getByLabel("Select STL part").setInputFiles("public/verification/cube-10mm.stl");
+ await page.getByRole("button",{name:"Confirm units & dimensions"}).click();
+ await page.getByRole("region",{name:"CAD analysis commands"}).getByRole("button",{name:"Simulate",exact:true}).click();
+ const dock=page.getByRole("complementary",{name:"Sandbox simulation setup"});
+ const approval=dock.getByRole("checkbox",{name:/I have reviewed the geometry/});
+ const run=dock.getByRole("button",{name:"Run All Applicable Analyses"});
+ await dock.getByLabel("X force (N)").fill("12");
+ await dock.getByLabel("Structural resolution (6–12)").fill("6");
+ await dock.getByLabel("Thermal resolution (6–24)").fill("6");
+ await approval.check();
+ // Suppress worker requests temporarily so cancellation is deterministic.
+ await page.evaluate(()=>{
+  const original=Worker.prototype.postMessage;
+  Worker.prototype.postMessage=function(){};
+  window.addEventListener("orientai-test-restore-worker",()=>{Worker.prototype.postMessage=original;},{once:true});
+ });
+ try{
+  await run.click();
+  await dock.getByRole("button",{name:"Cancel study"}).click();
+  await expect(dock.getByText(/Study cancelled; completed steps remain/)).toBeVisible();
+  await expect(dock.getByText("CANCELLED",{exact:true})).toBeVisible();
+  await expect(page.getByRole("group",{name:"Sandbox service result fields"})).toHaveCount(0);
+  await expect(approval).not.toBeChecked();
+  await expect(run).toBeDisabled();
+ }finally{
+  await page.evaluate(()=>window.dispatchEvent(new Event("orientai-test-restore-worker")));
+ }
+ await approval.check();
+ await run.click();
+ await expect(dock.getByText("All three result fields computed.")).toBeVisible({timeout:90000});
+ await expect(dock.getByText("COMPLETED",{exact:true})).toBeVisible();
+ await expect(dock.getByText("CANCELLED",{exact:true})).toBeVisible();
+});
