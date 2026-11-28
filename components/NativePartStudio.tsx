@@ -7,6 +7,7 @@ import {useAnalysis} from "@/components/AnalysisProvider";
 import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
 import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
+import CadPatternEditor from "./CadPatternEditor";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
 const KEY="orientai-native-part-v1";
@@ -74,6 +75,7 @@ export default function NativePartStudio(){
     <strong>Feature tree</strong><p>Origin · XY plane</p><p>Sketch 1 · {current.profile}</p><p>Extrude 1 · {current.depthMm} mm</p>{current.holeDiameterMm>0&&<p>Hole 1 · Ø {current.holeDiameterMm} mm</p>}
     {(current.holes??[]).map((h,i)=><p key={h.id}>Hole {i+2} · Ø {h.diameterMm} mm · ({h.xMm}, {h.yMm})</p>)}
     {(current.surfaceFeatures??[]).map((f,i)=><p key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</p>)}
+    {(current.patterns??[]).map((p,i)=><p key={p.id}>{p.kind==="linear"?"Linear":"Circular"} pattern {i+1} · {p.count} instances</p>)}
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
@@ -112,6 +114,7 @@ export default function NativePartStudio(){
       {(["boss","pocket"] as const).map(kind=><button key={kind} type="button" disabled={(draft.surfaceFeatures??[]).length>=16} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,surfaceFeatures:[...(p.surfaceFeatures??[]),{id,kind,xMm:0,yMm:0,diameterMm:5,heightMm:kind==="boss"?4:p.depthMm/2}]}));}}>{kind==="boss"?"Add circular boss":"Add blind pocket"}</button>)}
       <small>Features are anchored to the base top face and cannot overlap other features. Pockets must leave a solid floor.</small>
      </fieldset>
+     <CadPatternEditor part={draft} onChange={patterns=>{setDraft(p=>({...p,patterns}));setPreviewDraft(true);}}/>
      <button style={buttonStyle} disabled={!dirty} type="submit">Regenerate part</button>
      {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);}}>Discard edits</button></>}
     </form>
