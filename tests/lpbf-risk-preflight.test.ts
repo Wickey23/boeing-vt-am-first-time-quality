@@ -64,3 +64,34 @@ test("synthetic cantilever has watertight STL and a localized elevated downface,
  assert.ok(f!.triangleIds.length>=2);
  assert.match(f!.evidence,/geometric, not unsupported-span verification/);
 });
+
+test("physical section samples reproduce analytical cube area, perimeter and volume",async()=>{
+ const r=screenLpbfPreflight(await source(),1,zero,machine,45,hash);
+ const sections=r.sections;
+ assert.ok(sections);
+ assert.equal(sections.samples.length,64);
+ assert.equal(sections.spacingMm,10/64);
+ for(const s of sections.samples){
+  assert.ok(Math.abs(s.areaMm2-100)<1e-6);
+  assert.ok(Math.abs(s.contourLengthMm-40)<1e-6);
+ }
+ const volume=sections.samples.reduce((v,s)=>v+s.areaMm2*sections.spacingMm,0);
+ assert.ok(Math.abs(volume-1000)<1e-6);
+});
+test("section measurements scale with confirmed STL units",async()=>{
+ const sections=screenLpbfPreflight(await source(),2,zero,machine,45,hash).sections;
+ assert.ok(sections);
+ assert.equal(sections.spacingMm,20/64);
+ assert.ok(sections.samples.every(s=>Math.abs(s.areaMm2-400)<1e-6&&Math.abs(s.contourLengthMm-80)<1e-6));
+});
+test("cantilever sections expose changes in cross-sectional area",async()=>{
+ const r=screenLpbfPreflight(await source("public/verification/lpbf-demo-cantilever-30mm.stl"),1,zero,machine,45,hash);
+ assert.ok(r.sections);
+ const areas=r.sections.samples.map(s=>s.areaMm2);
+ assert.ok(Math.abs(Math.min(...areas)-80)<1e-6);
+ assert.ok(Math.max(...areas)>Math.min(...areas));
+});
+test("physical section area is withheld for open STL meshes",async()=>{
+ const r=screenLpbfPreflight(await source("public/verification/invalid-open-surface.stl"),1,zero,machine,45,hash);
+ assert.equal(r.sections,undefined);
+});
