@@ -381,19 +381,19 @@ export default function ProfessionalStudy(){
    style={{"--ps-viewer-width":activeViewerPercent+"%"} as CSSProperties}
    aria-label="ORIENTAI professional engineering workbench">
   {cadLayout&&<div className="psCadRibbon" role="region" aria-label="CAD analysis commands">
-   <div className="psCadGroup"><button type="button" onClick={()=>partFileInput.current?.click()}><FileUp size={17}/>Import STL</button>
+   <div className="psCadGroup"><button type="button" data-tour-target="import" onClick={()=>partFileInput.current?.click()}><FileUp size={17}/>Import STL</button>
     <button type="button" onClick={()=>{setCameraView("iso");setViewerReset(n=>n+1);}}><Maximize2 size={17}/>Fit model</button></div>
    <div className="psCadGroup">{stageEntries.map(({id,label,Icon})=><button type="button" key={id}
     aria-pressed={stage===id&&!studyHidden} onClick={()=>{setStage(id);setCompactPropertiesOpen(true);setStudyHidden(false);setViewerExpanded(false);stageScroll.current?.scrollTo({top:0,behavior:"instant"});}}>
     <Icon size={17}/>{label}</button>)}</div>
-   <div className="psCadGroup"><button type="button" disabled={!a.file} title="Inspect localized geometric risk evidence" onClick={()=>{setServiceDockOpen(false);setStage("assessment");setCompactPropertiesOpen(true);setStudyHidden(false);setViewerExpanded(false);window.requestAnimationFrame(()=>document.getElementById("ps-localized-risk")?.scrollIntoView({block:"start",behavior:"smooth"}));}}><ShieldAlert size={17}/>Risks</button></div>
-   <div className="psCadGroup"><button type="button" disabled={!a.file} aria-pressed={serviceDockOpen} onClick={()=>{setServiceDockMounted(true);setServiceDockOpen(v=>!v);setViewerExpanded(false);setCompactPropertiesOpen(false);}}><SlidersHorizontal size={17}/>Simulate</button></div>
-   <div className="psCadGroup"><button type="button" disabled={!canOrient} aria-pressed={Boolean(activeOrientation)} title="Preview arbitrary rotation without changing the selected analysis candidate" onClick={()=>{setOrientationDraft(v=>v?null:{...modelRotation});setSectionView(null);setMeasureMode(false);setMeshPicks([]);setHighlightTriangles([]);setPlaying(false);setLayer(100);setShowSupports(false);}}><RotateCcw size={17}/>Orient</button></div>
-   <div className="psCadGroup"><button type="button" disabled={!canSection} aria-pressed={Boolean(activeSection)} title="Clip the displayed mesh along a build axis" onClick={()=>{setSectionView(v=>v?null:{axis:"Z",percent:50,reverse:false});setMeasureMode(false);setMeshPicks([]);setPlaying(false);setLayer(100);setShowSupports(false);}}><Layers size={17}/>Section</button></div>
-   <div className="psCadGroup"><button type="button" disabled={!canMeasure} title={rendererFailed?"3D rendering is unavailable; retry 3D to measure": "Confirm units, show full geometry and turn off supports before measuring"} aria-pressed={measureMode} onClick={()=>{setMeasureMode(v=>!v);setMeshPicks([]);}}><Ruler size={17}/>Measure</button></div>
+   <div className="psCadGroup"><button type="button" data-tour-target="risks" disabled={!a.file} title="Inspect localized geometric risk evidence" onClick={()=>{setServiceDockOpen(false);setStage("assessment");setCompactPropertiesOpen(true);setStudyHidden(false);setViewerExpanded(false);window.requestAnimationFrame(()=>document.getElementById("ps-localized-risk")?.scrollIntoView({block:"start",behavior:"smooth"}));}}><ShieldAlert size={17}/>Risks</button></div>
+   <div className="psCadGroup"><button type="button" data-tour-target="simulate" disabled={!a.file} aria-pressed={serviceDockOpen} onClick={()=>{setServiceDockMounted(true);setServiceDockOpen(v=>!v);setViewerExpanded(false);setCompactPropertiesOpen(false);}}><SlidersHorizontal size={17}/>Simulate</button></div>
+   <div className="psCadGroup"><button type="button" data-tour-target="orient" disabled={!canOrient} aria-pressed={Boolean(activeOrientation)} title="Preview arbitrary rotation without changing the selected analysis candidate" onClick={()=>{setOrientationDraft(v=>v?null:{...modelRotation});setSectionView(null);setMeasureMode(false);setMeshPicks([]);setHighlightTriangles([]);setPlaying(false);setLayer(100);setShowSupports(false);}}><RotateCcw size={17}/>Orient</button></div>
+   <div className="psCadGroup"><button type="button" data-tour-target="section" disabled={!canSection} aria-pressed={Boolean(activeSection)} title="Clip the displayed mesh along a build axis" onClick={()=>{setSectionView(v=>v?null:{axis:"Z",percent:50,reverse:false});setMeasureMode(false);setMeshPicks([]);setPlaying(false);setLayer(100);setShowSupports(false);}}><Layers size={17}/>Section</button></div>
+   <div className="psCadGroup"><button type="button" data-tour-target="measure" disabled={!canMeasure} title={rendererFailed?"3D rendering is unavailable; retry 3D to measure": "Confirm units, show full geometry and turn off supports before measuring"} aria-pressed={measureMode} onClick={()=>{setMeasureMode(v=>!v);setMeshPicks([]);}}><Ruler size={17}/>Measure</button></div>
    <div className="psCadGroup"><button type="button" disabled={!a.file} aria-pressed={showOverhangs}
     onClick={()=>{setShowOverhangs(v=>!v);setShowSupports(false);}}><Layers size={17}/>Overhangs</button></div>
-   <div className="psCadGroup"><button type="button" disabled={!a.file||!isConfirmed||a.busy} onClick={()=>{setStage("geometry");setCompactPropertiesOpen(true);setStudyHidden(false);a.retry();}}><Play size={17}/>{a.busy?"Screening…":"Run screening"}</button></div>
+   <div className="psCadGroup"><button type="button" data-tour-target="screen" disabled={!a.file||!isConfirmed||a.busy} onClick={()=>{setStage("geometry");setCompactPropertiesOpen(true);setStudyHidden(false);a.retry();}}><Play size={17}/>{a.busy?"Screening…":"Run screening"}</button></div>
    <span className="psCadStudyName" title={projectName}>{projectName}</span>
   </div>}
   <div id="ps-engineering-study" className="psWorkingColumn">
@@ -437,7 +437,7 @@ export default function ProfessionalStudy(){
      onChangeUnits={v=>a.update("unitScale",v)} onConfirm={a.confirmPart}
      onRun={a.retry} onContinue={()=>setStage("context")} onQuickView={()=>setViewerExpanded(true)}
     />}
-    {stage==="context"&&<section className="psStage" aria-label="Engineering context stage">
+    {stage==="context"&&<section className="psStage" data-tour-target="context" aria-label="Engineering context stage">
      <div className="psSectionHead"><span>STAGE 02 / ENGINEERING CONTEXT</span><h2>What must this part do?</h2><p>Combine the part geometry with reviewed assembly context. Do not assume loads or fixtures from an STL alone.</p></div>
      {!a.file?<p className="psNotice">Upload an STL in Part Geometry before attaching part-specific requirements.</p>:<>
       <article className="psPanel psContextPanel">
@@ -518,7 +518,7 @@ export default function ProfessionalStudy(){
     />}
    </div>
    <div className={"psAssistant"+(cadLayout&&!cadAssistantOpen&&!showThread?" psCadAssistantCollapsed":"")}>
-    {cadLayout&&<button type="button" className="psCadAssistantToggle" aria-expanded={cadAssistantOpen||showThread} onClick={()=>{setCadAssistantOpen(!(cadAssistantOpen||showThread));if(showThread)setShowThread(false);}}><MessageSquare size={15}/> Engineering assistant <ChevronDown size={14}/></button>}
+    {cadLayout&&<button type="button" data-tour-target="assistant" className="psCadAssistantToggle" aria-expanded={cadAssistantOpen||showThread} onClick={()=>{setCadAssistantOpen(!(cadAssistantOpen||showThread));if(showThread)setShowThread(false);}}><MessageSquare size={15}/> Engineering assistant <ChevronDown size={14}/></button>}
     <div className="psAssistantContent">
     {showThread&&thread.length>0&&<div className="psThread" role="log" aria-label="Engineering assistant messages">
      <div className="psThreadHeader"><strong><MessageSquare size={15}/> Engineering conversation</strong><button type="button" onClick={()=>setShowThread(false)} aria-label="Collapse conversation"><X size={15}/></button></div>
@@ -588,7 +588,7 @@ export default function ProfessionalStudy(){
        overhangDeg={a.settings.overhangDeg} showOverhangs={!resultField&&showOverhangs} showSupports={!resultField&&showSupports}
        field={resultField} fieldLabel={sandboxField==="stress"?"Service stress":sandboxField==="displacement"?"Displacement":sandboxField==="thermal"?"Steady temperature":undefined}
        buildFraction={resultField?1:layer/100} sectionView={activeSection??undefined} highlightTriangles={activeOrientation||resultField?undefined:highlightTriangles} meshPicks={activePicks} snapMode={snapMode} onMeshPick={canMeasure&&measureMode?pick=>setMeshPicks(points=>appendMeasurement(points,pick)):undefined}/>
-     </ViewerErrorBoundary>:<div className="psViewerEmpty"><Box size={33}/><strong>No model loaded</strong><small>Upload an STL to inspect its actual geometry here.</small>{cadLayout&&<button type="button" className="psCadEmptyImport" onClick={()=>partFileInput.current?.click()}><FileUp size={16}/> Import part</button>}</div>}
+     </ViewerErrorBoundary>:<div className="psViewerEmpty"><Box size={33}/><strong>No model loaded</strong><small>Upload an STL to inspect its actual geometry here.</small>{cadLayout&&<button type="button" data-tour-target="import-empty" className="psCadEmptyImport" onClick={()=>partFileInput.current?.click()}><FileUp size={16}/> Import part</button>}</div>}
      {serviceCurrent&&cadLayout&&<div className="psSandboxFields" role="group" aria-label="Sandbox service result fields">
       {(["geometry","stress","displacement","thermal"] as const).map(mode=><button key={mode} type="button" aria-pressed={sandboxField===mode} disabled={mode!=="geometry"&&(rendererFailed||(mode==="thermal"?!sandboxService?.thermal:!sandboxService?.structural))} onClick={()=>{setSandboxField(mode);setOrientationDraft(null);setSectionView(null);setMeasureMode(false);setMeshPicks([]);setPlaying(false);setLayer(100);}}>{mode==="geometry"?"Geometry":mode==="stress"?"Stress":mode==="displacement"?"Displacement":"Steady temperature"}</button>)}
       {resultField&&<small>Original part axes · research service result, not print-process prediction</small>}
@@ -631,7 +631,7 @@ export default function ProfessionalStudy(){
     <div className="psViewerToolbar" role="toolbar" aria-label="3D model navigation">
      <div className="psCameraButtons">
       <button type="button" aria-label="Isometric view" title="Isometric view" aria-pressed={cameraView==="iso"} onClick={()=>setCameraView("iso")}><Box size={17}/></button>
-      <button type="button" aria-label="Top view" title="Top view" aria-pressed={cameraView==="top"} onClick={()=>setCameraView("top")}><Compass size={17}/></button>
+      <button type="button" data-tour-target="top-view" aria-label="Top view" title="Top view" aria-pressed={cameraView==="top"} onClick={()=>setCameraView("top")}><Compass size={17}/></button>
       <button type="button" aria-label="Front view" title="Front view" aria-pressed={cameraView==="front"} onClick={()=>setCameraView("front")}><Eye size={17}/></button>
       <button type="button" aria-label="Side view" title="Side view" aria-pressed={cameraView==="side"} onClick={()=>setCameraView("side")}><Hand size={17}/></button>
       <button type="button" aria-label="Fit model view" title="Fit model view" onClick={()=>{setCameraView("iso");setViewerReset(n=>n+1);}}><Maximize2 size={17}/></button>
