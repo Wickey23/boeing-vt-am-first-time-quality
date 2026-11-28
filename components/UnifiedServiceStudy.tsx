@@ -39,6 +39,7 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
  const [job,setJob]=useState<EngineeringJob|null>(null),[history,setHistory]=useState<EngineeringJob[]>([]);
  const [storageError,setStorageError]=useState("");
  const seq=useRef(0),worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const pendingReject=useRef<((reason:Error)=>void)|null>(null);
  const jobRef=useRef<EngineeringJob|null>(null),write=useRef<Promise<void>>(Promise.resolve());
  const serviceKey=serviceInputKey(service.input);
  const provenanceKey=JSON.stringify({
@@ -48,7 +49,12 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
  const fingerprintReady=typeof partSha256==="string"&&/^[0-9a-f]{64}$/.test(partSha256);
  const active=phase==="structural"||phase==="thermal";
  const canRun=verified&&!!a.file&&fingerprintReady&&structuralValid(service.input)&&thermalValid(thermal)&&approved&&!active&&a.journey.mode!=="ded-example";
- function release(){if(timer.current)clearTimeout(timer.current);timer.current=null;worker.current?.terminate();worker.current=null;}
+ function release(reason?:Error){
+  if(timer.current)clearTimeout(timer.current);timer.current=null;
+  const reject=pendingReject.current;pendingReject.current=null;
+  worker.current?.terminate();worker.current=null;
+  if(reason)reject?.(reason);
+ }
  function persist(next:EngineeringJob){
   jobRef.current=next;setJob(next);
   setHistory(items=>[next,...items.filter(x=>x.id!==next.id)].slice(0,20));
@@ -62,12 +68,12 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
   catch(e){setStorageError(e instanceof Error?e.message:"Study history could not be updated.");}
  }
  function invalidate(){
-  seq.current++;release();
+  seq.current++;release(Error("Study inputs changed."));
   if(jobRef.current?.status==="running")transition("stale","Inputs or part changed; previous unfinished calculation invalidated.");
   if(jobRef.current&&jobRef.current.snapshot.partSha256!==partSha256){
    jobRef.current=null;setJob(null);
   }
-  setLatest(null);onResults(null);setApproved(false);setPhase("idle");
+  setLatest(null);onResults(null);setApproved(false);setError("");setPhase("idle");
  }
  // Jobs are specific to this exact STL, its units, process label, and service case.
  useEffect(()=>{invalidate();
@@ -81,7 +87,7 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
    .catch(()=>{if(alive)setStorageError("Previous jobs could not be loaded from this browser.");});
   return()=>{alive=false;};
  },[partSha256,fingerprintReady]);
- useEffect(()=>()=>{seq.current++;release();},[]);
+ useEffect(()=>()=>{seq.current++;release(Error("Study workspace closed."));},[]);
  function changeThermal<K extends keyof ThermalInput>(key:K,value:ThermalInput[K]){
   if(active)return;
   setThermal(prev=>({...prev,[key]:value}));invalidate();
@@ -92,8 +98,8 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
  }
  function cancel(){
   if(!active)return;
-  seq.current++;release();transition("cancel","Engineer cancelled the service analysis.");
-  setPhase("cancelled");
+  seq.current++;release(Error("Study cancelled."));transition("cancel","Engineer cancelled the service analysis.");
+  setLatest(null);onResults(null);setApproved(false);setPhase("cancelled");
  }
  async function solve<T>(kind:"structural"|"thermal",input:unknown,token:number):Promise<T>{
   if(!a.file)throw Error("No STL available.");
@@ -103,16 +109,18 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
    const w=kind==="structural"?
     new Worker(new URL("../workers/structural.worker.ts",import.meta.url)):
     new Worker(new URL("../workers/thermal.worker.ts",import.meta.url));
-   worker.current=w;
-   timer.current=setTimeout(()=>{release();reject(Error(kind+" solver exceeded the 120-second time limit."));},120000);
+   worker.current=w;pendingReject.current=reject;
+   timer.current=setTimeout(()=>{if(token===seq.current&&worker.current===w)release(Error(kind+" solver exceeded the 120-second time limit."));},120000);
    w.onmessage=(message:MessageEvent<{ok:boolean;field?:T;error?:string}>)=>{
-    if(token!==seq.current)return;
+    if(token!==seq.current||worker.current!==w)return;
     release();
     if(message.data.ok&&message.data.field)resolve(message.data.field);
     else reject(Error(message.data.error??kind+" solver returned no result."));
    };
-   w.onerror=()=>{release();reject(Error(kind+" worker failed."));};
-   w.postMessage({file:buffer,rotation:axisRotation,unitScale:a.settings.unitScale,input},[buffer]);
+   w.onerror=()=>{if(token===seq.current&&worker.current===w)release(Error(kind+" worker failed."));};
+   w.onmessageerror=()=>{if(token===seq.current&&worker.current===w)release(Error(kind+" worker response could not be decoded."));};
+   try{w.postMessage({file:buffer,rotation:axisRotation,unitScale:a.settings.unitScale,input},[buffer]);}
+   catch(e){release(e instanceof Error?e:Error(kind+" worker could not start."));}
   });
  }
  async function run(){
@@ -164,6 +172,7 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
   }catch(e){
    if(token!==seq.current)return;
    release();transition("fail",e instanceof Error?e.message:"Numerical solver failed.");
+   setLatest(null);onResults(null);setApproved(false);
    setError(e instanceof Error?e.message:"Numerical solver failed.");setPhase("failed");
   }
  }
@@ -219,8 +228,8 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
   {phase==="complete"&&<div role="status" className="runbookComplete">
    All three result fields computed. <button type="button" className="copilotSmall" onClick={onOpenResults}>Inspect stress, displacement and temperature in 3D</button>
   </div>}
-  {phase==="failed"&&<p role="alert" className="runbookBlocker">Study stopped: {error}. Previous completed steps remain labeled as partial results.</p>}
-  {phase==="cancelled"&&<p role="status" className="runbookBlocker">Study cancelled; incomplete steps were not marked successful.</p>}
+  {phase==="failed"&&<p role="alert" className="runbookBlocker">Study stopped: {error}. Completed steps remain in the job record; rerun with fresh approval to display results.</p>}
+  {phase==="cancelled"&&<p role="status" className="runbookBlocker">Study cancelled; completed steps remain in the job record. Review the inputs again before restarting.</p>}
   <div className="runbookHistory"><h4>Study job history</h4>
    <p>Runs are stored in this browser for the STL fingerprint. Only numerical summaries and approvals survive reload; full contour arrays must be recomputed.</p>
    {!history.length?<p>No study records for this part.</p>:<ol>{history.slice(0,5).map(item=><li key={item.id}>
