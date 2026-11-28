@@ -9,6 +9,7 @@ on:
       - 'scripts/audit-nist-in718-specimen-workbook.py'
       - 'scripts/audit-nist-in718-instrument.py'
       - 'scripts/reconstruct-nist-in718-tensile.py'
+      - 'scripts/consolidate-nist-in718-evidence.py'
       - '.github/workflows/nist-in718-tensile-source-audit.yml'
   workflow_dispatch:
 permissions:
@@ -36,6 +37,8 @@ jobs:
         run: python scripts/audit-nist-in718-instrument.py
       - name: Reconstruct tensile curves from original instrument channels
         run: python scripts/reconstruct-nist-in718-tensile.py
+      - name: Consolidate verified specimen evidence and location holdouts
+        run: python scripts/consolidate-nist-in718-evidence.py
       - name: Preserve originals and audit
         if: always()
         uses: actions/upload-artifact@v4
