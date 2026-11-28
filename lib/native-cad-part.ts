@@ -1,18 +1,23 @@
 import {Shape,Path,ExtrudeGeometry,Mesh,MeshBasicMaterial} from "three";
 import {STLExporter} from "three/examples/jsm/exporters/STLExporter.js";
 
+import {validateRevolveProfile,revolveGeometry,revolveMetrics} from "./cad-revolve";
 import {activeCadDefinition} from "./cad-feature-state";
 import {expandCadPatterns,type CadPattern} from "./cad-patterns";
 import {surfaceFeatureGeometry,type SurfaceFeature} from "./cad-surface-features";
 import {validatePolygon,polygonArea,polygonContainsCircle,type CadVertex} from "./cad-polygon";
 export type CadHole={id:string;xMm:number;yMm:number;diameterMm:number};
-export type CadPart={schema:1;name:string;profile:"rectangle"|"circle"|"polygon";vertices?:CadVertex[];widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number;holes?:CadHole[];surfaceFeatures?:SurfaceFeature[];patterns?:CadPattern[];suppressedIds?:string[]};
+export type CadPart={schema:1;name:string;profile:"rectangle"|"circle"|"polygon"|"revolve";vertices?:CadVertex[];widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number;holes?:CadHole[];surfaceFeatures?:SurfaceFeature[];patterns?:CadPattern[];suppressedIds?:string[]};
 export const DEFAULT_CAD_PART:CadPart={schema:1,name:"Untitled part",profile:"rectangle",widthMm:40,lengthMm:30,diameterMm:40,depthMm:8,holeDiameterMm:0};
 export function validateCadPart(value:unknown):CadPart{
  if(!value||typeof value!=="object")throw Error("Invalid part document.");
  const p=value as CadPart;
- if(p.schema!==1||typeof p.name!=="string"||!p.name.trim()||p.name.length>80||!["rectangle","circle","polygon"].includes(p.profile))throw Error("Invalid part document.");
+ if(p.schema!==1||typeof p.name!=="string"||!p.name.trim()||p.name.length>80||!["rectangle","circle","polygon","revolve"].includes(p.profile))throw Error("Invalid part document.");
  for(const n of [p.widthMm,p.lengthMm,p.diameterMm,p.depthMm])if(!Number.isFinite(n)||n<.1||n>2000)throw Error("Dimensions must be 0.1–2000 mm.");
+ if(p.profile==="revolve"){
+  if(p.holeDiameterMm!==0||[p.holes,p.surfaceFeatures,p.patterns,p.suppressedIds].some(x=>x!==undefined&&(!Array.isArray(x)||x.length)))throw Error("Revolve mode uses only the radial section; extrusion features are not supported.");
+  return {...p,vertices:validateRevolveProfile(p.vertices)};
+ }
  const vertices=p.profile==="polygon"?validatePolygon(p.vertices):undefined;
  const span=p.profile==="rectangle"?Math.min(p.widthMm,p.lengthMm):p.diameterMm;
  const suppression=p.suppressedIds??[];
@@ -76,7 +81,7 @@ export function cadPartStl(value:CadPart):string{
   const hole=new Path();hole.absarc(feature.xMm,feature.yMm,feature.diameterMm/2,0,Math.PI*2,true);hole.closePath();shape.holes.push(hole);
  }
  const rings=shape.extractPoints(32);
- const geometry=p.surfaceFeatures?.length?surfaceFeatureGeometry(rings.shape,rings.holes,p.depthMm,p.surfaceFeatures):new ExtrudeGeometry(shape,{depth:p.depthMm,steps:1,bevelEnabled:false,curveSegments:32});
+ const geometry=p.profile==="revolve"?revolveGeometry(p.vertices):p.surfaceFeatures?.length?surfaceFeatureGeometry(rings.shape,rings.holes,p.depthMm,p.surfaceFeatures):new ExtrudeGeometry(shape,{depth:p.depthMm,steps:1,bevelEnabled:false,curveSegments:32});
  const material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
  try{
   mesh.updateMatrixWorld(true);
@@ -103,6 +108,7 @@ export function cadDocument(history:CadPart[],index:number):CadDocument{
 }
 export function cadPartMetrics(value:CadPart){
  const original=activeCadDefinition(validateCadPart(value)),p={...original,...expandCadPatterns(original)};
+ if(p.profile==="revolve")return revolveMetrics(p.vertices);
  const profileAreaMm2=p.profile==="polygon"?polygonArea(p.vertices!):p.profile==="circle"?Math.PI*p.diameterMm**2/4:p.widthMm*p.lengthMm;
  const areaMm2=profileAreaMm2-Math.PI*(p.holeDiameterMm**2+(p.holes??[]).reduce((sum,h)=>sum+h.diameterMm**2,0))/4;
  const delta=(p.surfaceFeatures??[]).reduce((sum,f)=>sum+(f.kind==="boss"?1:-1)*Math.PI*f.diameterMm**2/4*f.heightMm,0);
