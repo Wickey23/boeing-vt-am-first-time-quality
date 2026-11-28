@@ -47,9 +47,8 @@ export function studyPlasticMechanicalRefinement(input:PlasticMeshHistoryInput){
  if(input.cells.length*8>32)throw Error("Two-level nonlinear refinement exceeds the cell limit.");
  if(!input.frames.length||input.frames[0].constraint!=="clamped-base")throw Error("Nonlinear refinement requires common initial clamped base.");
  // A refined released solution uses the same pinned origin/axes but its two
- // auxiliary pins are closer to the origin. For comparing displacement,
- // restrict the fixture to an axis-aligned rectangular starting cell and
- // use strain-invariant pair-length gauges instead of raw released vectors.
+ // auxiliary pins are closer to the origin. Compare first-order pair-length
+ // gauges rather than raw released vectors.
  const runs=[1,2].map(n=>{
   const cells=subdivide(input.cells,n);
   const result=runPlasticMeshHistoryResearch({...input,cells,pitchMm:input.pitchMm/n,layerHeightMm:input.layerHeightMm/n,
@@ -67,7 +66,6 @@ export function studyPlasticMechanicalRefinement(input:PlasticMeshHistoryInput){
   const lookup=new Map(b.nodes.map((n,i)=>[key(n),i]));
   const ids=a.nodes.map(n=>lookup.get(key(n)));
   if(ids.some(i=>i===undefined))throw Error("Missing common mechanical gauge node.");
-  const deformed=(m:Nodal,i:number)=>m.nodes[i].map((v,d)=>v+m.displacement[i][d]);
   let sum=0,max=0,count=0;
   // First-order axial extension, insensitive to the arbitrary rigid-motion pins
   // in small-strain mechanics (rather than comparing absolute nodal positions).
