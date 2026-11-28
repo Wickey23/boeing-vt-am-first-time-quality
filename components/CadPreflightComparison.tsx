@@ -1,10 +1,11 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import CadDesignRecommendations from "./CadDesignRecommendations";
+import CadVariantExperiment from "./CadVariantExperiment";
 import type {CadPart} from "@/lib/native-cad-part";
 import {DEFAULT_CAD_PREFLIGHT,type CadPreflightSettings,type compareCadPreflight} from "@/lib/cad-preflight-comparison";
 type Result=Awaited<ReturnType<typeof compareCadPreflight>>;
-export default function CadPreflightComparison({baseline,candidate,baselineIndex,candidateIndex}:{baseline:CadPart;candidate:CadPart;baselineIndex:number;candidateIndex:number}){
+export default function CadPreflightComparison({baseline,candidate,baselineIndex,candidateIndex,onLoadDraft}:{baseline:CadPart;candidate:CadPart;baselineIndex:number;candidateIndex:number;onLoadDraft:(next:CadPart,source:CadPart)=>void}){
  const [settings,setSettings]=useState<CadPreflightSettings>(DEFAULT_CAD_PREFLIGHT),[result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current!==null)clearTimeout(timer.current);timer.current=null;}
@@ -43,5 +44,6 @@ export default function CadPreflightComparison({baseline,candidate,baselineIndex
    <button type="button" onClick={save}>Export LPBF comparison evidence</button>
   </div>}
   <CadDesignRecommendations part={candidate} settings={settings} onSelectOrientation={rotationDeg=>setSettings(s=>({...s,rotationDeg}))}/>
+  <CadVariantExperiment part={candidate} settings={settings} onLoadDraft={onLoadDraft}/>
  </section>;
 }
