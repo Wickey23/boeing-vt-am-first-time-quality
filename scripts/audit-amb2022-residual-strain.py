@@ -21,6 +21,45 @@ def fetch(url):
     if not raw or len(raw)>20_000_000 or raw.lstrip()[:100].lower().startswith((b"<html",b"<!doctype html")):
         raise ValueError("Invalid or oversized source response")
     return raw
+
+def reconcile(sheets, txt):
+    import math
+    import csv
+    import statistics
+    header=["X pos (mm)","Y pos (mm)","Z pos (mm)","XX Strain","ZZ Strain"]
+    if len(sheets)!=1: raise ValueError("Unexpected workbook sheets")
+    rows=sheets[0]["allRows"]
+    text=list(csv.reader(txt,delimiter="\t"))
+    if [c["value"] for c in rows[0]["cells"]]!=header or text[0]!=header or len(rows)!=len(text) or len(rows)!=2249:
+        raise ValueError("Unexpected residual strain measurement schema")
+    records=[]
+    keys=set()
+    max_error=0
+    for row,other in zip(rows[1:],text[1:]):
+        if len(row["cells"])!=5 or len(other)!=5 or any(c["type"]!="n" for c in row["cells"]):
+            raise ValueError("Incomplete measurement row")
+        values=[float(c["value"]) for c in row["cells"]]
+        rounded=list(map(float,other))
+        if not all(math.isfinite(v) for v in values+rounded): raise ValueError("Nonfinite measurement")
+        x,y,z,xx,zz=values
+        key=(x,y,z)
+        if key in keys or y!=2.5 or values[:3]!=rounded[:3]: raise ValueError("Duplicate or mismatched measurement coordinates")
+        keys.add(key)
+        err=max(abs(a-b) for a,b in zip(values[3:],rounded[3:]))
+        if err>0.000000500001: raise ValueError("Measurement export rounding mismatch")
+        max_error=max(max_error,err)
+        records.append({"sourceRow":int(row["row"]),"xMm":x,"yMm":y,"zMm":z,"xxElasticStrain":xx,"zzElasticStrain":zz})
+    return {"scope":"VERIFIED_RESIDUAL_ELASTIC_STRAIN_MEASUREMENTS_ONLY","productionActivationAuthorized":False,
+            "partId":"AMB2022-718-AMMT-B7-P3","condition":"as-built","sourceDoi":"10.18434/mds2-2711",
+            "measurementMethod":"CHESS synchrotron energy dispersive diffraction","coordinates":"NIST Figure 25, XZ midplane at Y=2.5 mm",
+            "sourceSha256":{"xlsx":"d4620d156cc3c3cc89aa82928d6e10cb58892650ca4b0026e44e5e41fd7a63da","txt":"ce098ee2303a93ca2e66b769d81d60f9e31287689164bb9d6b4bcccd18e5e855"},
+            "records":records,"count":len(records),"maxExportDifference":max_error,
+            "coordinateBoundsMm":{k:[min(r[k] for r in records),max(r[k] for r in records)] for k in ["xMm","yMm","zMm"]},
+            "strainSummary":{k:{"min":min(r[k] for r in records),"max":max(r[k] for r in records),"mean":statistics.mean(r[k] for r in records)} for k in ["xxElasticStrain","zzElasticStrain"]},
+            "comparisonBlocked":True,"blockers":["Challenge template exclusion mask not acquired; hollow leg/powder locations cannot be treated as required predictions.",
+            "Diffraction gauge-volume observation operator, uncertainty and lattice reference review required.",
+            "No compatible full bridge deposition, cooling and restraint model exists. No point-strain substitution."]}
+
 def main():
     ROOT.mkdir(parents=True,exist_ok=True)
     report={"scope":"AMB2022_01_RS_SOURCE_INVENTORY_ONLY","productionActivationAuthorized":False,"doi":"10.18434/mds2-2711","status":"INCOMPLETE","files":{},"blockers":[]}
@@ -42,7 +81,11 @@ def main():
         report["workbook"]=[{k:v for k,v in s.items() if k!="allRows"} for s in sheets]
         txt=(ROOT/"AMB2022_EDD_results_V2.txt").read_text(encoding="utf-8-sig").splitlines()
         report["textInventory"]={"lines":len(txt),"preview":txt[:20],"tail":txt[-5:]}
-        report["status"]="SOURCE_BYTES_VERIFIED_INVENTORY_ONLY"
+        if report["files"]["AMB2022_EDD_results_V2.xlsx"]["sha256"]!="d4620d156cc3c3cc89aa82928d6e10cb58892650ca4b0026e44e5e41fd7a63da" or report["files"]["AMB2022_EDD_results_V2.txt"]["sha256"]!="ce098ee2303a93ca2e66b769d81d60f9e31287689164bb9d6b4bcccd18e5e855": raise ValueError("Pinned measurement version changed")
+        verified=reconcile(sheets,txt)
+        (ROOT/"verified-measurements.json").write_text(json.dumps(verified,indent=2),encoding="utf-8")
+        report["reconciliation"]={k:v for k,v in verified.items() if k!="records"}
+        report["status"]="SOURCE_BYTES_VERIFIED_MEASUREMENTS_RECONCILED"
         report["blockers"]=["Measurement volume, coordinate registration, strain components, missing values and uncertainty require review.",
                             "Current bounded research mesh cannot model the bridge build or the physical partial cut. No comparison or calibration authorized."]
     except Exception as exc:
