@@ -1,10 +1,11 @@
 import {Shape,Path,ExtrudeGeometry,Mesh,MeshBasicMaterial} from "three";
 import {STLExporter} from "three/examples/jsm/exporters/STLExporter.js";
 
+import {expandCadPatterns,type CadPattern} from "./cad-patterns";
 import {surfaceFeatureGeometry,type SurfaceFeature} from "./cad-surface-features";
 import {validatePolygon,polygonArea,polygonContainsCircle,type CadVertex} from "./cad-polygon";
 export type CadHole={id:string;xMm:number;yMm:number;diameterMm:number};
-export type CadPart={schema:1;name:string;profile:"rectangle"|"circle"|"polygon";vertices?:CadVertex[];widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number;holes?:CadHole[];surfaceFeatures?:SurfaceFeature[]};
+export type CadPart={schema:1;name:string;profile:"rectangle"|"circle"|"polygon";vertices?:CadVertex[];widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number;holes?:CadHole[];surfaceFeatures?:SurfaceFeature[];patterns?:CadPattern[]};
 export const DEFAULT_CAD_PART:CadPart={schema:1,name:"Untitled part",profile:"rectangle",widthMm:40,lengthMm:30,diameterMm:40,depthMm:8,holeDiameterMm:0};
 export function validateCadPart(value:unknown):CadPart{
  if(!value||typeof value!=="object")throw Error("Invalid part document.");
@@ -46,10 +47,15 @@ export function validateCadPart(value:unknown):CadPart{
   if(all.some(a=>Math.hypot(a.xMm-feature.xMm,a.yMm-feature.yMm)<=(a.diameterMm+feature.diameterMm)/2+margin))throw Error("Surface feature overlaps or touches another feature.");
   ids.add(feature.id);all.push(feature);
  }
- return {...p,...(p.surfaceFeatures!==undefined?{surfaceFeatures:features.map(f=>({...f}))}:{}),...(vertices?{vertices}:{}),...(p.holes!==undefined?{holes:holes.map(h=>({id:h.id,xMm:h.xMm,yMm:h.yMm,diameterMm:h.diameterMm}))}:{})};
+ if(p.patterns!==undefined){
+  const expanded=expandCadPatterns(p);
+  const {patterns,...base}=p;
+  validateCadPart({...base,...expanded});
+ }
+ return {...p,...(p.patterns!==undefined?{patterns:p.patterns.map(x=>({...x}))}:{}),...(p.surfaceFeatures!==undefined?{surfaceFeatures:features.map(f=>({...f}))}:{}),...(vertices?{vertices}:{}),...(p.holes!==undefined?{holes:holes.map(h=>({id:h.id,xMm:h.xMm,yMm:h.yMm,diameterMm:h.diameterMm}))}:{})};
 }
 export function cadPartStl(value:CadPart):string{
- const p=validateCadPart(value),shape=new Shape();
+ const original=validateCadPart(value),p={...original,...expandCadPatterns(original)},shape=new Shape();
  if(p.profile==="rectangle"){
   const x=p.widthMm/2,y=p.lengthMm/2;
   shape.moveTo(-x,-y);shape.lineTo(x,-y);shape.lineTo(x,y);shape.lineTo(-x,y);shape.closePath();
@@ -89,7 +95,7 @@ export function cadDocument(history:CadPart[],index:number):CadDocument{
  return readCadDocument({schema:2,history,index});
 }
 export function cadPartMetrics(value:CadPart){
- const p=validateCadPart(value);
+ const original=validateCadPart(value),p={...original,...expandCadPatterns(original)};
  const profileAreaMm2=p.profile==="polygon"?polygonArea(p.vertices!):p.profile==="circle"?Math.PI*p.diameterMm**2/4:p.widthMm*p.lengthMm;
  const areaMm2=profileAreaMm2-Math.PI*(p.holeDiameterMm**2+(p.holes??[]).reduce((sum,h)=>sum+h.diameterMm**2,0))/4;
  const delta=(p.surfaceFeatures??[]).reduce((sum,f)=>sum+(f.kind==="boss"?1:-1)*Math.PI*f.diameterMm**2/4*f.heightMm,0);
