@@ -9,6 +9,8 @@ import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
 import CadPatternEditor from "./CadPatternEditor";
 import type {CadCorner} from "@/lib/cad-corners";
+import CadLoftEditor from "./CadLoftEditor";
+import {LOFT_EXAMPLE} from "@/lib/cad-loft";
 import {REVOLVE_EXAMPLE} from "@/lib/cad-revolve";
 import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
@@ -41,12 +43,17 @@ export default function NativePartStudio(){
   catch(e){setUrl(undefined);setPreviewError(e instanceof Error?e.message:"Cannot render part.");}
  },[displayedPart]);
  function changeProfile(profile:CadPart["profile"]){
+  if(profile==="loft"){
+   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Loft uses parallel sections rather than planar features. Replace these features in the draft?"))return;
+   setDraft(p=>({...p,profile,loft:{kind:LOFT_EXAMPLE.kind,sections:LOFT_EXAMPLE.sections.map(v=>({...v}))},corner:undefined,vertices:undefined,holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
+   setSketchOpen(false);setPreviewDraft(true);return;
+  }
   if(profile==="revolve"){
    if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Revolve uses a radial section rather than planar features. Replace these features in the draft?"))return;
-   setDraft(p=>({...p,profile,corner:undefined,vertices:REVOLVE_EXAMPLE.map(v=>({...v})),holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
+   setDraft(p=>({...p,profile,loft:undefined,corner:undefined,vertices:REVOLVE_EXAMPLE.map(v=>({...v})),holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
    setSketchOpen(false);setPreviewDraft(true);
   }else{
-   setDraft(p=>({...p,profile,...(profile!=="rectangle"?{corner:undefined}:{}),...(p.profile==="revolve"?{vertices:undefined}:{})}));
+   setDraft(p=>({...p,profile,loft:undefined,...(profile!=="rectangle"?{corner:undefined}:{}),...(p.profile==="revolve"?{vertices:undefined}:{})}));
    setPreviewDraft(true);
   }
  }
@@ -78,7 +85,7 @@ export default function NativePartStudio(){
    <strong>ORIENTAI · Part Studio</strong><Link href="/copilot/workbench" style={{color:"#e1ecf6"}}>Engineering workspace</Link><span>{current.name}</span>
   </header>
   <nav aria-label="Part Studio commands" style={{display:"flex",flexWrap:"wrap",gap:6,padding:8,borderBottom:"1px solid #aebdca"}}>
-   <button style={buttonStyle} type="button" disabled={draft.profile==="revolve"} aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
+   <button style={buttonStyle} type="button" disabled={draft.profile==="revolve"||draft.profile==="loft"} aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}>Redo</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>{try{localStorage.setItem(KEY,JSON.stringify(cadDocument(history,index)));setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}>Save part</button>
@@ -90,7 +97,7 @@ export default function NativePartStudio(){
   </nav>
   <div style={{display:"flex",flexWrap:"wrap",flex:1,gap:1}}>
    <aside aria-label="Feature tree" style={{background:"#f6f8fb",padding:14,flex:"0 1 180px",minWidth:160}}>
-    <strong>Feature tree</strong><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><p>Sketch 1 · {draft.profile}</p><p>{draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</p>{draft.holeDiameterMm>0&&<div>Centered hole · Ø {draft.holeDiameterMm} mm <small>{featureStates.center}</small> {featureToggle("center")}</div>}
+    <strong>Feature tree</strong><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><p>Sketch 1 · {draft.profile}</p><p>{draft.profile==="loft"?"Loft 1 · "+(draft.loft?.sections.length??0)+" sections":draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</p>{draft.holeDiameterMm>0&&<div>Centered hole · Ø {draft.holeDiameterMm} mm <small>{featureStates.center}</small> {featureToggle("center")}</div>}
     {draft.profile==="rectangle"&&draft.corner&&draft.corner.kind!=="none"&&<p>{draft.corner.kind==="fillet"?"Corner fillet":"Corner chamfer"} · {draft.corner.sizeMm} mm</p>}
     {(draft.holes??[]).map((h,i)=><div key={h.id}>Hole {i+1} · Ø {h.diameterMm} mm <small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
     {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
@@ -98,7 +105,7 @@ export default function NativePartStudio(){
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
-    {sketchOpen&&draft.profile!=="revolve"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
+    {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
@@ -108,8 +115,8 @@ export default function NativePartStudio(){
     <h2 style={{fontSize:17}}>Sketch & extrusion</h2>
     <form onSubmit={e=>{e.preventDefault();apply();}} style={{display:"grid",gap:12}}>
      <label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>
-     <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option></select></label>
-     {draft.profile!=="revolve"&&<>
+     <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option><option value="loft">Loft (parallel sections)</option></select></label>
+     {draft.profile!=="revolve"&&draft.profile!=="loft"&&<>
      {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>{const n=Number(e.target.value);if(key==="holeDiameterMm"&&n===0&&draft.holeDiameterMm>0)deleteFeature("center");else setDraft(p=>({...p,[key]:n}));}}/></label>)}
      {draft.profile==="rectangle"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Vertical edge treatment</legend>
       <label>Corner treatment<select style={{width:"100%"}} value={draft.corner?.kind??"none"} onChange={e=>{const kind=e.target.value as CadCorner["kind"];setDraft(p=>({...p,corner:{kind,sizeMm:kind==="none"?0:Math.min(2,Math.min(p.widthMm,p.lengthMm)/4)}}));setPreviewDraft(true);}}><option value="none">Square corners</option><option value="fillet">Round all four corners</option><option value="chamfer">Chamfer all four corners</option></select></label>
@@ -148,6 +155,7 @@ export default function NativePartStudio(){
       <button type="button" onClick={()=>setDraft(p=>({...p,vertices:REVOLVE_EXAMPLE.map(v=>({...v}))}))}>Stepped shaft example</button>
       <small>Full 360° revolution only. Planar holes, bosses, pockets and patterns are unavailable in this mode; describe the bore or steps directly in the radial section.</small>
      </fieldset>}
+     {draft.profile==="loft"&&draft.loft&&<CadLoftEditor loft={draft.loft} onChange={loft=>{setDraft(p=>({...p,loft}));setPreviewDraft(true);}}/>}
      <button style={buttonStyle} disabled={!dirty} type="submit">Regenerate part</button>
      {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);}}>Discard edits</button></>}
     </form>
