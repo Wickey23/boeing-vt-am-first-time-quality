@@ -72,7 +72,7 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
  // Jobs are specific to this exact STL, its units, process label, and service case.
  useEffect(()=>{invalidate();
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[a.file,a.settings.unitScale,a.journey.process,serviceKey,service.id,partSha256,provenanceKey]);
+ },[a.file,a.settings.unitScale,a.journey.process,serviceKey,service.id,partSha256,provenanceKey,verified,a.journey.mode]);
  useEffect(()=>{
   let alive=true;
   setHistory([]);
@@ -84,11 +84,11 @@ export default function UnifiedServiceStudy({partSha256,verified,reviewedEvidenc
  useEffect(()=>()=>{seq.current++;release();},[]);
  function changeThermal<K extends keyof ThermalInput>(key:K,value:ThermalInput[K]){
   if(active)return;
-  setThermal(prev=>({...prev,[key]:value}));setApproved(false);setLatest(null);onResults(null);
+  setThermal(prev=>({...prev,[key]:value}));invalidate();
  }
  function changeService(key:keyof typeof service.input,value:number|string){
   if(active)return;
-  a.setServiceSetup({...service.input,[key]:value});setApproved(false);setLatest(null);onResults(null);
+  a.setServiceSetup({...service.input,[key]:value});invalidate();
  }
  function cancel(){
   if(!active)return;
