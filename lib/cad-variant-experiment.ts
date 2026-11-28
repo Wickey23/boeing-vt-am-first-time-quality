@@ -1,5 +1,6 @@
 import {validateCadPart,cadPartMetrics,type CadPart} from "./native-cad-part";
 import {compareCadPreflight,type CadPreflightSettings} from "./cad-preflight-comparison";
+import {evaluateCadMeshSensitivity,validateMeshSensitivityLimits,refinedServiceInputs} from "./cad-mesh-sensitivity";
 import {solveCadServiceRevision} from "./cad-service-comparison";
 import {validateVariantServiceConstraints,serviceLimitBlockers,type VariantServiceConstraints,type ServiceSummary} from "./cad-variant-service-constraints";
 export type VariantDimension="widthMm"|"lengthMm"|"diameterMm"|"depthMm";
@@ -15,7 +16,7 @@ export function generateCadVariants(part:CadPart,bounds:VariantBounds){
  return values.map(value=>({value,part:{...base,[bounds.dimension]:value}}));
 }
 type Comparison=Awaited<ReturnType<typeof compareCadPreflight>>;
-type Screened={value:number;part:CadPart;comparison:Comparison;volumeMm3:number;blockers:string[];service?:ServiceSummary};
+type Screened={value:number;part:CadPart;comparison:Comparison;volumeMm3:number;blockers:string[];service?:ServiceSummary;meshSensitivity?:Awaited<ReturnType<typeof evaluateCadMeshSensitivity>>};
 function metrics(c:Screened){
  const g=c.comparison.after.geometry;
  return [c.volumeMm3,g.boundsMm.z,g.elevatedDownFacingAreaMm2,g.elevatedSupportProxyMm3,-g.bedContactAreaProxyMm2];
@@ -25,7 +26,7 @@ function dominates(a:Screened,b:Screened){
  return x.every((v,i)=>v<=y[i]+1e-6)&&x.some((v,i)=>v<y[i]-1e-6);
 }
 export async function evaluateCadVariants(part:CadPart,bounds:VariantBounds,settings:CadPreflightSettings,serviceConstraints?:VariantServiceConstraints){
- if(serviceConstraints)validateVariantServiceConstraints(serviceConstraints);
+ if(serviceConstraints){validateVariantServiceConstraints(serviceConstraints);if(serviceConstraints.meshSensitivity){validateMeshSensitivityLimits(serviceConstraints.meshSensitivity);refinedServiceInputs(serviceConstraints.inputs);}}
  const variants=generateCadVariants(part,bounds);
  const original=await compareCadPreflight(part,part,settings);
  const makeRow=(value:number,p:CadPart,comparison:Comparison):Screened=>({value,part:p,comparison,volumeMm3:cadPartMetrics(p).volumeMm3,blockers:comparison.after.findings.filter(f=>f.severity==="blocker").map(f=>f.code)});
@@ -35,6 +36,11 @@ export async function evaluateCadVariants(part:CadPart,bounds:VariantBounds,sett
   row.service=await solveCadServiceRevision(row.part,serviceConstraints.inputs);
   if(row.service.sourceSha256!==row.comparison.after.sourceSha256)throw Error("Service and preflight geometry fingerprints differ.");
   row.blockers.push(...serviceLimitBlockers(row.service,serviceConstraints.limits));
+  if(serviceConstraints.meshSensitivity){
+   row.meshSensitivity=await evaluateCadMeshSensitivity(row.part,serviceConstraints.inputs,serviceConstraints.meshSensitivity,row.service);
+   row.blockers.push(...row.meshSensitivity.assessment.blockers,...serviceLimitBlockers(row.meshSensitivity.fine,serviceConstraints.limits));
+   row.blockers=[...new Set(row.blockers)];
+  }
   return row;
  }
  await withService(baseline);
@@ -44,5 +50,5 @@ export async function evaluateCadVariants(part:CadPart,bounds:VariantBounds,sett
   catch(e){rejected.push({value:v.value,reason:e instanceof Error?e.message:"Variant screening failed."});}
  }
  const feasible=[baseline,...screened].filter(v=>v.blockers.length===0);
- return {schema:1 as const,bounds:{...bounds},settings:original.settings,serviceConstraints:serviceConstraints??null,baseline,candidates:screened.map(v=>({...v,paretoCandidate:!v.blockers.length&&!feasible.some(other=>dominates(other,v))})),rejected,limitation:"One user-authorized dimension varied at a time. Feature dimensions and XY centers are retained; top-anchored features move with extrusion depth. Optional service constraints are evaluated using simplified linear elasticity and steady conduction, with numerical balance checks (relative tolerance 1e-4); these are not qualified safety limits or mesh-converged results. Unselected constraints remain unassessed. Volume and geometric proxies do not predict defect probability, strength, print time or cost. Review mating dimensions and load requirements before committing any variant."};
+ return {schema:1 as const,bounds:{...bounds},settings:original.settings,serviceConstraints:serviceConstraints??null,baseline,candidates:screened.map(v=>({...v,paretoCandidate:!v.blockers.length&&!feasible.some(other=>dominates(other,v))})),rejected,limitation:"One user-authorized dimension varied at a time. Feature dimensions and XY centers are retained; top-anchored features move with extrusion depth. Optional service constraints are evaluated using simplified linear elasticity and steady conduction, with numerical balance checks (relative tolerance 1e-4); these are not qualified safety limits or mesh-converged results. Optional two-resolution sensitivity rejects candidates that fail selected tolerances or exceed service limits on either mesh. It is not a mesh independence certificate. Unselected constraints remain unassessed. Volume and geometric proxies do not predict defect probability, strength, print time or cost. Review mating dimensions and load requirements before committing any variant."};
 }
