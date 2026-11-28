@@ -40,3 +40,21 @@ test("synthetic mechanical contours compare restraints on the same thermal frame
  await view.getByText("Text alternative: mechanical cell results").click();
  await expect(view.getByRole("table").locator("tbody tr")).toHaveCount(8);
 });
+
+test("registered nonlinear contours expose actual plastic fields and same-time release",async({page})=>{
+ await page.goto("/simulation/physical-layer-research");
+ await page.getByRole("checkbox",{name:/I understand this is an unvalidated synthetic research experiment/}).check();
+ await page.getByRole("checkbox",{name:/Include synthetic nonlinear J2 history/}).check();
+ await page.getByRole("button",{name:"Run synthetic thermal experiment"}).click();
+ const view=page.getByRole("region",{name:"Research nonlinear mechanical contours"});
+ await expect(view.getByRole("img",{name:"Projected nonlinear mechanical mesh contour"})).toBeVisible({timeout:30000});
+ await expect(view.getByRole("status")).toContainText("After release · t = 0.030000 s");
+ await view.getByLabel("Nonlinear step").selectOption("1");
+ await expect(view.getByRole("status")).toContainText("Before release · t = 0.030000 s");
+ await expect(view.getByText("No plastic yielding in this calculated state.")).toBeVisible();
+ await view.getByLabel("Nonlinear field").selectOption("stress");
+ await view.getByLabel("Nonlinear deformation scale").selectOption("1000");
+ await expect(view.getByRole("status")).toContainText("deformation 1000×");
+ await view.getByText("Text alternative: nonlinear cell results").click();
+ await expect(view.getByRole("table").last().locator("tbody tr")).toHaveCount(8);
+});
