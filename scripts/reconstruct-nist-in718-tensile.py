@@ -62,7 +62,12 @@ def reconstruct(raw,processed,prop,name,d):
     observed=list(csv.reader(io.StringIO(processed.decode("utf-8-sig"))))
     if observed[0]!=["strain","stress","0.2_line","fittedline"]: raise ValueError("Unexpected processed header")
     obs=[r for r in observed[1:] if r and any(v.strip() for v in r)]
-    if len(obs)!=len(rawrows): raise ValueError("Instrument/processed row counts disagree")
+    # The published processed curves may omit a terminal instrument row.
+    # Only allow exact-length or one-row-short *prefix* comparisons; never
+    # search offsets, resample, or align by optimizing error.
+    if len(rawrows)-len(obs) not in (0,1):
+        raise ValueError(f"Instrument/processed row counts disagree: {len(rawrows)} vs {len(obs)}")
+    if end>len(obs): raise ValueError("Elastic fit window extends beyond compared prefix")
     se,ee,ie=[],[],[]
     for i,r in enumerate(obs):
         if len(r) not in (2,3,4): raise ValueError("Invalid processed row")
@@ -77,7 +82,11 @@ def reconstruct(raw,processed,prop,name,d):
     strain_ok=max(ee)<=.000001
     fit_ok=abs(ref_slope-modulus)<=max(1,modulus*.00001) and abs(ref_intercept-intercept)<=.005
     independent_ok=max(ie)<=.000001
-    return {"rows":len(rawrows),"rawSha256":hashlib.sha256(raw).hexdigest(),
+    return {"rows":len(obs),"instrumentRows":len(rawrows),"processedRows":len(obs),
+            "uncomparedTerminalRows":len(rawrows)-len(obs),
+            "terminalRawRecord":rawrows[-1] if len(rawrows)>len(obs) else None,
+            "alignment":"fixed chronological prefix; no fitted index shift",
+            "rawSha256":hashlib.sha256(raw).hexdigest(),
             "processedSha256":hashlib.sha256(processed).hexdigest(),
             "elasticWindow":{"startZeroBased":start,"endExclusive":end},
             "sourceModulusMPa":modulus,"independentModulusMPa":ref_slope,
@@ -106,6 +115,7 @@ def main():
             "results":results,"blocked":blocked,
             "limitations":["Independent ordinary least squares on source-declared elastic window; no independent selection of that window.",
                            "Uses rounded source processing dimensions, not a silent correction to the measured areas.",
+                           "At most one terminal raw row may be outside the processed prefix; its omission is reported, not treated as a measurement error or verified processing intent.",
                            "Reproduction of processed curves does not establish instrument calibration or independent-build validation."]}
     (ROOT/"raw-tensile-reconstruction.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
