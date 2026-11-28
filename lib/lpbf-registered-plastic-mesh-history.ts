@@ -3,19 +3,20 @@
  */
 import {runRegisteredLayerExperiment} from "./lpbf-registered-layer-experiment";
 import {runPlasticMeshHistoryResearch,type PlasticMeshHistoryInput} from "./lpbf-plastic-mesh-history-research";
+import type {MechanicalPropertyTable} from "./lpbf-mechanical-property-table";
 import type {J2Material} from "./lpbf-j2-material-research";
 type ThermalArgs=Parameters<typeof runRegisteredLayerExperiment>[0];
-export type RegisteredPlasticRequest={referenceFrame:number;releaseFrame:number;acknowledgeStressFreeReset:boolean;material:J2Material};
+export type RegisteredPlasticRequest={referenceFrame:number;releaseFrame:number;acknowledgeStressFreeReset:boolean;material:J2Material;propertyTable?:MechanicalPropertyTable};
 export async function runRegisteredPlasticMeshHistory(args:ThermalArgs,request:RegisteredPlasticRequest){
  if(!request.acknowledgeStressFreeReset)throw Error("Explicit stress-free reset assumption required.");
- const selection={...request,material:{...request.material}};
+ const selection={...request,material:{...request.material},propertyTable:request.propertyTable?{...request.propertyTable,points:request.propertyTable.points.map(p=>({...p}))}:undefined};
  const result=await runRegisteredLayerExperiment({...args,captureFrames:true});
  return prepareRegisteredPlasticMeshHistory(result,selection);
 }
 /** Accept only the trusted in-memory result of the registered research worker. */
 export function prepareRegisteredPlasticMeshHistory(result:Awaited<ReturnType<typeof runRegisteredLayerExperiment>>,request:RegisteredPlasticRequest){
  if(!request.acknowledgeStressFreeReset)throw Error("Explicit stress-free reset assumption required.");
- const selection={...request,material:{...request.material}};
+ const selection={...request,material:{...request.material},propertyTable:request.propertyTable?{...request.propertyTable,points:request.propertyTable.points.map(p=>({...p}))}:undefined};
  const {geometry,thermal,registration}=result,g=geometry.grid,frames=thermal.frames;
  if(!frames?.length||thermal.partSha256!==geometry.partSha256||thermal.sourceSha256!==registration.sourceSha256||
  thermal.grid.cellCount!==g.representedCells||thermal.grid.layers!==g.physicalLayers||
@@ -51,7 +52,7 @@ export function prepareRegisteredPlasticMeshHistory(result:Awaited<ReturnType<ty
   }
  }
  const solved=runPlasticMeshHistoryResearch({cells:cells.map((c,i)=>({...c,referenceTemperatureC:reference[i]})),
-  pitchMm:g.xyPitchMm,layerHeightMm:g.layerThicknessMm,material:selection.material,frames:history});
+  pitchMm:g.xyPitchMm,layerHeightMm:g.layerThicknessMm,material:selection.material,propertyTable:selection.propertyTable,frames:history});
  const steps=solved.steps.map((s,i)=>({...s,...provenance[i],temperaturesC:history[i].temperaturesC}));
  return {scope:"UNVALIDATED_REGISTERED_J2_HISTORY" as const,productionActivationAuthorized:false as const,
   partSha256:thermal.partSha256,scanSha256:thermal.sourceSha256,selection,
