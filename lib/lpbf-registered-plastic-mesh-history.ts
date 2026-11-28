@@ -9,14 +9,14 @@ type ThermalArgs=Parameters<typeof runRegisteredLayerExperiment>[0];
 export type RegisteredPlasticRequest={referenceFrame:number;releaseFrame:number;acknowledgeStressFreeReset:boolean;material:J2Material;propertyTable?:MechanicalPropertyTable};
 export async function runRegisteredPlasticMeshHistory(args:ThermalArgs,request:RegisteredPlasticRequest){
  if(!request.acknowledgeStressFreeReset)throw Error("Explicit stress-free reset assumption required.");
- const selection={...request,material:{...request.material},propertyTable:request.propertyTable?{...request.propertyTable,points:request.propertyTable.points.map(p=>({...p}))}:undefined};
+ const selection={...request,material:{...request.material},propertyTable:request.propertyTable?structuredClone(request.propertyTable):undefined};
  const result=await runRegisteredLayerExperiment({...args,captureFrames:true});
  return prepareRegisteredPlasticMeshHistory(result,selection);
 }
 /** Accept only the trusted in-memory result of the registered research worker. */
 export function prepareRegisteredPlasticMeshHistory(result:Awaited<ReturnType<typeof runRegisteredLayerExperiment>>,request:RegisteredPlasticRequest){
  if(!request.acknowledgeStressFreeReset)throw Error("Explicit stress-free reset assumption required.");
- const selection={...request,material:{...request.material},propertyTable:request.propertyTable?{...request.propertyTable,points:request.propertyTable.points.map(p=>({...p}))}:undefined};
+ const selection={...request,material:{...request.material},propertyTable:request.propertyTable?structuredClone(request.propertyTable):undefined};
  const {geometry,thermal,registration}=result,g=geometry.grid,frames=thermal.frames;
  if(!frames?.length||thermal.partSha256!==geometry.partSha256||thermal.sourceSha256!==registration.sourceSha256||
  thermal.grid.cellCount!==g.representedCells||thermal.grid.layers!==g.physicalLayers||
