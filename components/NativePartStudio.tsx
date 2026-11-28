@@ -73,6 +73,7 @@ export default function NativePartStudio(){
    <aside aria-label="Feature tree" style={{background:"#f6f8fb",padding:14,flex:"0 1 180px",minWidth:160}}>
     <strong>Feature tree</strong><p>Origin · XY plane</p><p>Sketch 1 · {current.profile}</p><p>Extrude 1 · {current.depthMm} mm</p>{current.holeDiameterMm>0&&<p>Hole 1 · Ø {current.holeDiameterMm} mm</p>}
     {(current.holes??[]).map((h,i)=><p key={h.id}>Hole {i+2} · Ø {h.diameterMm} mm · ({h.xMm}, {h.yMm})</p>)}
+    {(current.surfaceFeatures??[]).map((f,i)=><p key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</p>)}
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
@@ -101,6 +102,15 @@ export default function NativePartStudio(){
       </div>)}
       <button type="button" disabled={(draft.holes??[]).length>=32} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,holes:[...(p.holes??[]),{id,xMm:0,yMm:0,diameterMm:Math.min(5,(p.profile==="rectangle"?Math.min(p.widthMm,p.lengthMm):p.diameterMm)/4)}]}));}}>Add positioned hole</button>
       <small>Each hole must fit entirely inside the profile without touching any other hole. Adjust coordinates before regeneration.</small>
+     </fieldset>
+     <fieldset style={{display:"grid",gap:8,border:"1px solid #aebdca"}}><legend>Top-face features</legend>
+      {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id} style={{display:"grid",gap:4,borderBottom:"1px solid #cbd5df",paddingBottom:8}}>
+       <strong>{f.kind==="boss"?"Additive boss":"Blind pocket"} {i+1}</strong>
+       {(["xMm","yMm","diameterMm","heightMm"] as const).map(k=><label key={k}>{k==="xMm"?"X center (mm)":k==="yMm"?"Y center (mm)":k==="diameterMm"?"Diameter (mm)":f.kind==="boss"?"Height (mm)":"Cut depth (mm)"}<input aria-label={`Surface feature ${i+1} ${k}`} type="number" step="any" style={{width:"100%"}} value={f[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,surfaceFeatures:(p.surfaceFeatures??[]).map(v=>v.id===f.id?{...v,[k]:n}:v)}));}}/></label>)}
+       <button type="button" onClick={()=>setDraft(p=>({...p,surfaceFeatures:(p.surfaceFeatures??[]).filter(v=>v.id!==f.id)}))}>Remove feature {i+1}</button>
+      </div>)}
+      {(["boss","pocket"] as const).map(kind=><button key={kind} type="button" disabled={(draft.surfaceFeatures??[]).length>=16} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,surfaceFeatures:[...(p.surfaceFeatures??[]),{id,kind,xMm:0,yMm:0,diameterMm:5,heightMm:kind==="boss"?4:p.depthMm/2}]}));}}>{kind==="boss"?"Add circular boss":"Add blind pocket"}</button>)}
+      <small>Features are anchored to the base top face and cannot overlap other features. Pockets must leave a solid floor.</small>
      </fieldset>
      <button style={buttonStyle} disabled={!dirty} type="submit">Regenerate part</button>
      {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);}}>Discard edits</button></>}
