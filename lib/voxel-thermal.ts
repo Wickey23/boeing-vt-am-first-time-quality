@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {auditSTL,assertMeshTopology} from './stl-mesh-audit';
 import {STLLoader} from 'three/examples/jsm/loaders/STLLoader.js';
 export type ThermalInput={conductivityWmK:number;baseTemperatureC:number;topFluxWm2:number;resolution:number};
 export type ThermalField={values:number[];units:'degC';min:number;max:number;input:ThermalInput;mesh:{cells:number;cellSizeMm:number;resolution:number};solver:{version:string;model:string;iterations:number;relativeResidual:number;heatInputW:number;reactionHeatW:number;relativeEnergyImbalance:number};limitations:string[]};
@@ -26,7 +27,9 @@ export function solveVoxelSystem(cells:Array<[number,number,number]>,hMm:number,
 export function voxelizePart(buffer:ArrayBuffer,rotation:{x:number;y:number;z:number},unitScale:number,resolution:number){
  const input={resolution};
  if(!Number.isInteger(input.resolution)||input.resolution<6||input.resolution>24)throw new Error('Voxel resolution must be an integer from 6 to 24.');
- const g=new STLLoader().parse(buffer);g.scale(unitScale,unitScale,unitScale);g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotation.x*Math.PI/180,rotation.y*Math.PI/180,rotation.z*Math.PI/180,'XYZ')));g.computeBoundingBox();const box=g.boundingBox!,size=new THREE.Vector3();box.getSize(size);const h=Math.max(size.x,size.y,size.z)/input.resolution;if(!(h>0))throw new Error('Invalid mesh extent.');
+ if(!Number.isFinite(unitScale)||unitScale<=0||![rotation.x,rotation.y,rotation.z].every(Number.isFinite))throw Error('Invalid voxel geometry units or orientation.');
+ assertMeshTopology(auditSTL(buffer,unitScale));
+ const g=new STLLoader().parse(buffer);try{g.scale(unitScale,unitScale,unitScale);g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotation.x*Math.PI/180,rotation.y*Math.PI/180,rotation.z*Math.PI/180,'XYZ')));g.computeBoundingBox();const box=g.boundingBox!,size=new THREE.Vector3();box.getSize(size);const h=Math.max(size.x,size.y,size.z)/input.resolution;if(!(h>0))throw new Error('Invalid mesh extent.');
  const p=g.getAttribute('position'),vertices=Array.from({length:p.count},(_,i)=>new THREE.Vector3().fromBufferAttribute(p,i));
  // Enforce a closed, consistently oriented two-manifold triangle boundary before parity voxelization.
  const edge=new Map<string,{count:number;balance:number}>();const vk=(v:THREE.Vector3)=>[v.x,v.y,v.z].map(x=>Math.round(x/Math.max(h*1e-7,1e-10))).join(',');
@@ -35,7 +38,8 @@ export function voxelizePart(buffer:ArrayBuffer,rotation:{x:number;y:number;z:nu
  const nx=Math.ceil(size.x/h),ny=Math.ceil(size.y/h),nz=Math.ceil(size.z/h),cells:Array<[number,number,number]>=[];
  const ray=new THREE.Ray(),hit=new THREE.Vector3();
  for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){const intersections:number[]=[];ray.set(new THREE.Vector3(box.min.x+(x+.5)*h,box.min.y+(y+.5)*h,box.min.z-h),new THREE.Vector3(0,0,1));for(let i=0;i<vertices.length;i+=3){if(ray.intersectTriangle(vertices[i],vertices[i+1],vertices[i+2],false,hit))intersections.push(hit.z);}intersections.sort((a,b)=>a-b);const zs=intersections.filter((z,i)=>i===0||z-intersections[i-1]>h*1e-7);if(zs.length%2)throw new Error('Ambiguous voxel ray intersection. Change resolution or repair mesh.');for(let z=0;z<nz;z++){const center=box.min.z+(z+.5)*h;if(zs.some((a,i)=>i%2===0&&center>a&&center<zs[i+1]))cells.push([x,y,z]);}}
- g.dispose();return {cells,h,box,nx,ny,nz,vertices};
+ return {cells,h,box,nx,ny,nz,vertices};
+ }finally{g.dispose();}
 }
 export function projectVoxelValues(mesh:ReturnType<typeof voxelizePart>,temperature:number[]){
  const {cells,h,box,nx,ny,nz,vertices}=mesh;const index=new Map(cells.map((c,i)=>[c.join(','),i]));const centers=cells.map(c=>new THREE.Vector3(box.min.x+(c[0]+.5)*h,box.min.y+(c[1]+.5)*h,box.min.z+(c[2]+.5)*h));
