@@ -60,14 +60,21 @@ def audit(faces,tol):
     for members in edges.values():
         for (a,_),(b,_) in itertools.combinations(members,2):
             adjacency[a].add(b);adjacency[b].add(a)
-    visited=set();components=[]
+    visited=set();components=[];component_details=[]
     for i in range(len(faces)):
         if i in visited: continue
-        stack=[i];visited.add(i);n=0
+        stack=[i];visited.add(i);n=0;members=[]
         while stack:
-            j=stack.pop();n+=1
+            j=stack.pop();n+=1;members.append(j)
             for k in adjacency[j]-visited:visited.add(k);stack.append(k)
         components.append(n)
+        verts=[reps[ids[p]] for j in members for p in faces[j]]
+        signed=0
+        for j in members:
+            a,b,c=(reps[ids[p]] for p in faces[j])
+            signed+=(a[0]*(b[1]*c[2]-b[2]*c[1])+a[1]*(b[2]*c[0]-b[0]*c[2])+a[2]*(b[0]*c[1]-b[1]*c[0]))/6
+        bounds=[[min(p[d] for p in verts),max(p[d] for p in verts)] for d in range(3)]
+        component_details.append({"sourceTriangleIndices":sorted(members),"triangles":n,"boundsSourceUnits":bounds,"signedVolumeSourceUnitsCubed":signed,"orientationSign":"negative" if signed<0 else "positive" if signed>0 else "zero"})
     boundary=sum(len(m)==1 for m in edges.values())
     nonmanifold=sum(len(m)>2 for m in edges.values())
     inconsistent=sum(len(m)==2 and m[0][1]==m[1][1] for m in edges.values())
@@ -75,7 +82,7 @@ def audit(faces,tol):
             "maxVertexMovementSourceUnits":max_move,"ambiguousRepresentativeChoices":ambiguous,
             "collapsedTriangles":collapsed,"zeroAreaTriangles":zero_area,"duplicateTriangles":duplicates,
             "boundaryEdges":boundary,"nonmanifoldEdges":nonmanifold,"inconsistentOrientedEdges":inconsistent,
-            "faceComponents":sorted(components,reverse=True),"signedVolumeSourceUnitsCubed":volume,
+            "faceComponents":sorted(components,reverse=True),"componentDetails":sorted(component_details,key=lambda c:(-c["triangles"],c["sourceTriangleIndices"][0])),"signedVolumeSourceUnitsCubed":volume,
             "edgeTopologyConsistent":not any((boundary,nonmanifold,inconsistent,collapsed,duplicates,zero_area,ambiguous))}
 def main():
     raw=(ROOT/NAME).read_bytes()
@@ -87,5 +94,5 @@ def main():
             "Edge consistency does not prove absence of self-intersection, valid vertex links, or correct physical dimensions.",
             "Tolerance sweep does not authorize selecting a tolerance to conceal real gaps; physical registration and topology review required."]}
     (ROOT/"topology-tolerance-audit.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
-    print(json.dumps(report,indent=2))
+    print(json.dumps({**report,"results":[{**r,"componentDetails":[{k:v for k,v in c.items() if k!="sourceTriangleIndices"} for c in r["componentDetails"]]} for r in results]},indent=2))
 if __name__=="__main__":main()
