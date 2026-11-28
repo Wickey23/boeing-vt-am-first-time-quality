@@ -5,6 +5,7 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
 import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,type CadPart} from "@/lib/native-cad-part";
+import CadAssistant from "./CadAssistant";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
 const KEY="orientai-native-part-v1";
@@ -73,6 +74,7 @@ export default function NativePartStudio(){
     <p style={{fontSize:12}}>Zero hole diameter disables the hole. All dimensions are millimeters. This first CAD implementation generates tessellated solid geometry, not a precise B-rep or STEP model.</p>
     {dirty&&<p role="status">Unapplied changes. Regenerate before export or analysis.</p>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
+    <CadAssistant current={draft} onDraft={part=>{setDraft(part);setNotice("Proposal loaded. Review and regenerate to apply.");setError("");}}/>
    </section>
   </div>
  </main>;
