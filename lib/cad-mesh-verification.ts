@@ -12,6 +12,8 @@ export function verifyCadMesh(stl:string,nominalVolumeMm3:number):CadMeshVerific
  if(mesh.nonManifoldEdges!==0)reasons.push("Mesh is nonmanifold or inconsistently oriented.");
  if(mesh.degenerateTriangles)reasons.push("Mesh has zero-area or collapsed triangles.");
  if(mesh.nonManifoldVertices)reasons.push("Mesh has nonmanifold vertex neighborhoods.");
+ if(mesh.intersectionScreen?.status==="intersection")reasons.push("Nonadjacent mesh triangles intersect or touch.");
+ if(mesh.intersectionScreen?.status==="budget-exceeded")reasons.push("Intersection screening exceeded its work budget.");
  if(mesh.disconnectedShells!==1)reasons.push("Expected exactly one connected solid shell.");
  const volume=mesh.solidVolumeMm3;
  const relativeVolumeError=typeof volume==="number"&&Number.isFinite(volume)&&volume>0?Math.abs(volume-nominalVolumeMm3)/nominalVolumeMm3:Infinity;
