@@ -8,7 +8,7 @@ function save(name:string,data:unknown){
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
  const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export default function CadRevisionComparison({history,index}:{history:CadPart[];index:number}){
+export default function CadRevisionComparison({history,index,onLoadDraft}:{history:CadPart[];index:number;onLoadDraft:(next:CadPart,source:CadPart)=>void}){
  const [baseline,setBaseline]=useState(Math.max(0,index-1));
  const [result,setResult]=useState<{history:CadPart[];index:number;baseline:number;comparison:Comparison}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -40,6 +40,6 @@ export default function CadRevisionComparison({history,index}:{history:CadPart[]
    <div>Identical STL bytes: {comparison.sameGeometry?"Yes":"No"}</div>
    <button type="button" onClick={()=>save("orientai-revision-comparison.json",{baselineRevision:selected+1,candidateRevision:index+1,...comparison})}>Export comparison evidence</button>
   </div>}
-  <CadPreflightComparison key={selected+":"+index} baseline={history[selected]} candidate={history[index]} baselineIndex={selected} candidateIndex={index}/>
+  <CadPreflightComparison key={selected+":"+index} baseline={history[selected]} candidate={history[index]} baselineIndex={selected} candidateIndex={index} onLoadDraft={onLoadDraft}/>
  </section>;
 }
