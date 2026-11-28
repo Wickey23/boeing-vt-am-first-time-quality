@@ -1,5 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import CadProcessThermalFields from "./CadProcessThermalFields";
+import {LPBF_DEMO_INPUTS} from "@/lib/lpbf-transient";
+import {validateProcessComparison} from "@/lib/cad-process-thermal-comparison";
 import CadVariantServiceFields,{defaultVariantConstraints} from "./CadVariantServiceFields";
 import {validateMeshSensitivityLimits,refinedServiceInputs} from "@/lib/cad-mesh-sensitivity";
 import {validateVariantServiceConstraints} from "@/lib/cad-variant-service-constraints";
@@ -13,16 +16,18 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
  const [dimension,setDimension]=useState<VariantDimension>("depthMm");
  const [min,setMin]=useState(""),[max,setMax]=useState(""),[steps,setSteps]=useState(3),[approved,setApproved]=useState(false);
  const [two,setTwo]=useState(false),[secondDimension,setSecondDimension]=useState<VariantDimension>("widthMm"),[secondMin,setSecondMin]=useState(""),[secondMax,setSecondMax]=useState(""),[secondSteps,setSecondSteps]=useState(2);
+ const [includeProcess,setIncludeProcess]=useState(false),[processInputs,setProcessInputs]=useState({...LPBF_DEMO_INPUTS,layerThicknessMm:settings.layerHeightMm??LPBF_DEMO_INPUTS.layerThicknessMm});
  const [includeService,setIncludeService]=useState(false),[service,setService]=useState(defaultVariantConstraints);
  const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current!==null)clearTimeout(timer.current);timer.current=null;}
  useEffect(()=>{stop();setResult(null);setBusy(false);setError("");setApproved(false);setMin("");setMax("");setSecondMin("");setSecondMax("");setTwo(false);setDimension("depthMm");return stop;},[part]);
- useEffect(()=>{stop();setResult(null);setBusy(false);setError("");setApproved(false);return stop;},[settings,dimension,min,max,steps,includeService,service,two,secondDimension,secondMin,secondMax,secondSteps]);
+ useEffect(()=>{stop();setResult(null);setBusy(false);setError("");setApproved(false);return stop;},[settings,dimension,min,max,steps,includeService,service,two,secondDimension,secondMin,secondMax,secondSteps,includeProcess,processInputs]);
  let serviceValid=true;try{if(includeService){validateVariantServiceConstraints(service);if(service.meshSensitivity){validateMeshSensitivityLimits(service.meshSensitivity);refinedServiceInputs(service.inputs);}}}catch{serviceValid=false;}
- const gridBudget=variantGridBudget(includeService?service:undefined);
+ let processError="";try{if(includeProcess)validateProcessComparison(processInputs,settings);}catch(e){processError=e instanceof Error?e.message:"Invalid process assumptions.";}
+ const gridBudget=variantGridBudget(includeService?service:undefined,includeProcess?processInputs:undefined);
  const secondValid=!two||(dimensions.includes(secondDimension)&&secondDimension!==dimension&&secondMin.trim()!==""&&secondMax.trim()!==""&&Number(secondMin)>=.1&&Number(secondMax)<=2000&&Number(secondMin)<=Number(secondMax)&&steps*secondSteps<=gridBudget);
- const valid=secondValid&&serviceValid&&dimensions.includes(dimension)&&min.trim()!==""&&max.trim()!==""&&Number(min)>=.1&&Number(max)<=2000&&Number(min)<=Number(max);
+ const valid=!processError&&(two||steps<=gridBudget)&&secondValid&&serviceValid&&dimensions.includes(dimension)&&min.trim()!==""&&max.trim()!==""&&Number(min)>=.1&&Number(max)<=2000&&Number(min)<=Number(max);
  function run(){
   if(!approved||!valid)return;
   stop();setResult(null);setBusy(true);setError("");
@@ -31,8 +36,8 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
    const fail=(message:string)=>{if(worker.current!==w)return;stop();setBusy(false);setError(message);};
    w.onmessage=e=>{if(worker.current!==w)return;stop();setBusy(false);if(e.data.ok===true)setResult(e.data.result);else setError(e.data.error??"Design experiment failed.");};
    w.onerror=()=>fail("Design experiment worker failed.");
-   timer.current=setTimeout(()=>fail("Design experiment exceeded its calculation limit. Results withheld."),includeService?(service.meshSensitivity?360000:240000):60000);
-   w.postMessage({part,settings,bounds:{dimension,minMm:Number(min),maxMm:Number(max),steps},secondBounds:two?{dimension:secondDimension,minMm:Number(secondMin),maxMm:Number(secondMax),steps:secondSteps}:undefined,serviceConstraints:includeService?service:undefined});
+   timer.current=setTimeout(()=>fail("Design experiment exceeded its calculation limit. Results withheld."),includeProcess?480000:includeService?(service.meshSensitivity?360000:240000):60000);
+   w.postMessage({part,settings,bounds:{dimension,minMm:Number(min),maxMm:Number(max),steps},secondBounds:two?{dimension:secondDimension,minMm:Number(secondMin),maxMm:Number(secondMax),steps:secondSteps}:undefined,serviceConstraints:includeService?service:undefined,processInputs:includeProcess?processInputs:undefined});
   }catch(e){stop();setBusy(false);setError(e instanceof Error?e.message:"Unable to start experiment.");}
  }
  function save(){if(!result)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="orientai-design-variant-evidence.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -57,7 +62,11 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
   <label><input type="checkbox" checked={includeService} disabled={busy} onChange={e=>setIncludeService(e.target.checked)}/> Include numerical service constraints</label>
   {includeService&&<CadVariantServiceFields value={service} onChange={setService} disabled={busy}/>}
   {includeService&&!serviceValid&&<small>Enter valid service assumptions and at least one numerical limit.</small>}
-  <label><input type="checkbox" checked={approved} disabled={busy||!valid} onChange={e=>setApproved(e.target.checked)}/> Permit exploration of the specified dimension range(s). I will review functional requirements before committing a change. {includeService?"I have reviewed the service assumptions and numerical limits for all alternatives.":""}</label>
+  <label><input type="checkbox" checked={includeProcess} disabled={busy} onChange={e=>setIncludeProcess(e.target.checked)}/> Include uniform-slab LPBF thermal research validity gate</label>
+  {includeProcess&&<CadProcessThermalFields value={processInputs} onChange={setProcessInputs} disabled={busy}/>}
+  {processError&&<p role="alert">{processError}</p>}
+  {!two&&steps>gridBudget&&<p role="status">Reduce sample count to {gridBudget} or fewer for this analysis mode.</p>}
+  <label><input type="checkbox" checked={approved} disabled={busy||!valid} onChange={e=>setApproved(e.target.checked)}/> Permit exploration of the specified dimension range(s). I will review functional requirements before committing a change. {includeService?"I have reviewed the service assumptions and numerical limits for all alternatives.":""} {includeProcess?"I reviewed the LPBF process assumptions and understand the solid-state model validity gate.":""}</label>
   <button type="button" disabled={busy||!valid||!approved} onClick={run}>{busy?"Evaluating geometry variants…":"Evaluate permitted variants"}</button>
   {busy&&<button type="button" onClick={()=>{stop();setBusy(false);setError("Experiment cancelled.");}}>Cancel experiment</button>}
   {error&&<p role="alert">{error}</p>}
@@ -74,6 +83,7 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
     <div>Support proxy change {c.comparison.delta.elevatedSupportProxyMm3.toFixed(2)} mm³</div>
     {c.service&&<><div>Model stress {c.service.structural.solver.maxVonMisesMPa.toPrecision(4)} MPa</div><div>Model displacement {c.service.structural.solver.maxDisplacementMm.toPrecision(4)} mm</div><div>Steady maximum temperature {c.service.thermal.maxC.toFixed(3)} °C</div><div>Structural / thermal voxel size {c.service.structural.mesh.cellSizeMm.toPrecision(3)} / {c.service.thermal.mesh.cellSizeMm.toPrecision(3)} mm</div></>}
     {c.meshSensitivity&&<><div>Refined stress {c.meshSensitivity.fine.structural.solver.maxVonMisesMPa.toPrecision(4)} MPa · change {c.meshSensitivity.assessment.stressPercent.toFixed(2)}%</div><div>Refined displacement {c.meshSensitivity.fine.structural.solver.maxDisplacementMm.toPrecision(4)} mm · change {c.meshSensitivity.assessment.displacementPercent.toFixed(2)}%</div><div>Refined temperature {c.meshSensitivity.fine.thermal.maxC.toFixed(3)} °C · rise change {c.meshSensitivity.assessment.temperatureRisePercent.toFixed(2)}%</div><div>{c.meshSensitivity.assessment.withinSelectedTolerance?"Within selected two-resolution tolerances":"Mesh sensitivity check failed"}</div></>}
+    {c.processThermal&&<><div>Modeled slab duration {c.processThermal.summary.elapsedSeconds.toFixed(2)} s</div><div>Peak numerical temperature {c.processThermal.summary.peakSolidTemperatureC.toFixed(2)} °C {c.processThermal.summary.exceedsSolidus?"(outside solid-state validity)":""}</div><div>Voxel volume error {c.processThermal.voxelVolumeErrorPercent.toFixed(2)}%</div></>}
     <button type="button" disabled={c.blockers.length>0} onClick={()=>onLoadDraft(c.part,part)}>Review variant in CAD draft</button>
    </div>)}
    {result.rejected.map(c=><div key={c.value+":"+c.secondValue} role="status">{c.value.toFixed(3)} mm {result.secondBounds&&c.secondValue!==undefined?" / "+c.secondValue.toFixed(3)+" mm":""} rejected: {c.reason}</div>)}
