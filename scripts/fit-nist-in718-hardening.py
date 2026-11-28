@@ -67,11 +67,14 @@ def fit_curve(raw, modulus, proof, ultimate, elongation):
     for row in rows[1:]:
         if not row or not any(x.strip() for x in row):
             continue
-        if len(row)<3:
-            raise ValueError("Incomplete stress-strain row")
-        e,s,offset = map(float,row[:3])
-        if not all(math.isfinite(v) for v in (e,s,offset)) or e<=-1:
+        if len(row) not in (2,3,4):
+            raise ValueError("Unexpected stress-strain row width")
+        e,s = map(float,row[:2])
+        offset = float(row[2]) if len(row)>=3 else None
+        if not all(math.isfinite(v) for v in (e,s)) or e<=-1 or (offset is not None and not math.isfinite(offset)):
             raise ValueError("Invalid curve value")
+        if len(row)==4 and not math.isfinite(float(row[3])):
+            raise ValueError("Invalid optional fit overlay")
         data.append((e,s,offset))
     if len(data)<100 or not 10000 <= modulus <= 500000:
         raise ValueError("Insufficient curve or modulus")
@@ -82,12 +85,15 @@ def fit_curve(raw, modulus, proof, ultimate, elongation):
     if abs(peak_s-ultimate)>5 or abs(peak_e-elongation)>.005:
         raise ValueError("Peak stress/strain does not match published summary")
     prefix=data[:peak_index+1]
-    offset_errors=[abs(o-modulus*(e-.002)) for e,s,o in prefix if 0<=e<=.04]
+    offset_errors=[abs(o-modulus*(e-.002)) for e,s,o in prefix if o is not None and 0<=e<=.04]
     if not offset_errors or max(offset_errors)>2:
         raise ValueError("Offset line inconsistent with reported modulus/strain")
+    # The original optional overlay terminates near proof stress. After
+    # checking its published formula, reconstruct only the comparison line,
+    # never measured stress or strain, to find the crossing.
     crossings=[]
     for a,b in zip(prefix,prefix[1:]):
-        da,db=a[1]-a[2],b[1]-b[2]
+        da,db=a[1]-modulus*(a[0]-.002),b[1]-modulus*(b[0]-.002)
         if a[0]>=.002 and a[1]>100 and da>=0 and db<0:
             f=da/(da-db)
             crossings.append(a[1]+f*(b[1]-a[1]))
@@ -122,7 +128,7 @@ def fit_curve(raw, modulus, proof, ultimate, elongation):
             "publishedUltimateMPa":ultimate,"publishedUniformEngineeringStrain":elongation,
             "observedPeakEngineeringStressMPa":peak_s,"observedPeakEngineeringStrain":peak_e,
             "extrapolatedInterceptMPa":y,"hardeningSlopeMPa":h,"fitRmseMPa":rmse(sampled,[y+h*x for x in GRID]),
-            "sampledTrueStressMPa":sampled,"curveRows":len(data)}
+            "sampledTrueStressMPa":sampled,"curveRows":len(data),"sourceOffsetRows":len(offset_errors),"maxOffsetLineDifferenceMPa":max(offset_errors)}
 
 def run(root):
     checked_sources(root)
@@ -183,6 +189,7 @@ def run(root):
             "curveCount":len(paths),"curveStructure":structure,"accepted":accepted,"excluded":excluded,"holdouts":holdouts,
             "limitations":["Observed fingerprints, not publisher-verified checksums.",
                 "Processed engineering stress-strain assumption checked against summaries; specimen metadata workbook requires reconciliation.",
+                "Two measured columns are mandatory; source offset and fitted overlays are optional. Reconstruct only the verified 0.2% offset comparison line, never measurements.",
                 "Linear fit intercept extrapolates to zero plastic strain; not a measured initial yield or the 0.2% proof stress.",
                 "Within-location held-out specimens from one build, not independent builds; no high-temperature data, cyclic calibration or complete material card."]}
 
