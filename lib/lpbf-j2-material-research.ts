@@ -10,7 +10,7 @@ const trace=(a:Tensor6)=>a[0]+a[1]+a[2];
 const dev=(a:Tensor6)=>a.map((v,i)=>i<3?v-trace(a)/3:v) as Tensor6;
 const valid=(a:Tensor6)=>Array.isArray(a)&&a.length===6&&a.every(Number.isFinite);
 export const initialJ2State=():J2State=>({plasticStrain:[0,0,0,0,0,0],equivalentPlasticStrain:0});
-export function updateJ2Research(m:J2Material,previous:J2State,totalStrain:Tensor6,temperatureC:number,referenceTemperatureC:number){
+export function updateJ2Research(m:J2Material,previous:J2State,totalStrain:Tensor6,temperatureC:number,referenceTemperatureC:number,integratedThermalStrain?:number){
  const {youngsModulusMPa:E,poissonRatio:nu,initialYieldMPa:Y,hardeningMPa:H,thermalExpansionPerK:alpha}=m;
  if(![E,nu,Y,H,alpha,temperatureC,referenceTemperatureC].every(Number.isFinite)||E<100||E>1e6||nu<=-.9||nu>=.49||
  Y<=0||Y>=.05*E||H<0||H>1e6||alpha<0||alpha>1e-3||!m.sourceLabel.trim()||
@@ -20,7 +20,8 @@ export function updateJ2Research(m:J2Material,previous:J2State,totalStrain:Tenso
  Math.abs(trace(previous.plasticStrain))>1e-10||
  Math.sqrt(2/3*norm2(previous.plasticStrain))>previous.equivalentPlasticStrain+1e-10)
   throw Error("Invalid J2 strain history.");
- const thermal=alpha*(temperatureC-referenceTemperatureC);
+ const thermal=integratedThermalStrain??alpha*(temperatureC-referenceTemperatureC);
+ if(!Number.isFinite(thermal))throw Error("Invalid integrated thermal strain.");
  if(Math.abs(thermal)>.05||totalStrain.some(v=>Math.abs(v)>.05))throw Error("J2 small-strain bound exceeded.");
  const G=E/(2*(1+nu)),K=E/(3*(1-2*nu));
  const trialElastic=totalStrain.map((v,i)=>v-previous.plasticStrain[i]-(i<3?thermal:0)) as Tensor6;
