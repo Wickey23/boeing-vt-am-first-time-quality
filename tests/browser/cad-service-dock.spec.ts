@@ -66,6 +66,37 @@ test("sandbox executes approved cube service study, switches contours and invali
  await dock.getByRole("button",{name:"Export current study job record"}).click();
  expect((await record).suggestedFilename()).toMatch(/^orientai-service-study-.*\.json$/);
  await dock.getByLabel("X force (N)").fill("15");
+ await expect(dock.getByText("All three result fields computed.")).toHaveCount(0);
+ await expect(dock.getByRole("checkbox",{name:/I have reviewed the geometry/})).not.toBeChecked();
  await expect(fields).toHaveCount(0);
  await expect(dock.getByRole("button",{name:"Run All Applicable Analyses"})).toBeDisabled();
+});
+
+test("editing thermal conditions clears completed service contours and requires fresh approval",async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1600,height:950});
+ await page.goto("/copilot/workbench");
+ await page.getByLabel("Select STL part").setInputFiles("public/verification/cube-10mm.stl");
+ await page.getByRole("button",{name:"Confirm units & dimensions"}).click();
+ const simulate=page.getByRole("region",{name:"CAD analysis commands"}).getByRole("button",{name:"Simulate",exact:true});
+ await simulate.click();
+ const dock=page.getByRole("complementary",{name:"Sandbox simulation setup"});
+ const approval=dock.getByRole("checkbox",{name:/I have reviewed the geometry/});
+ const run=dock.getByRole("button",{name:"Run All Applicable Analyses"});
+ const complete=dock.getByText("All three result fields computed.");
+ const fields=page.getByRole("group",{name:"Sandbox service result fields"});
+ await dock.getByLabel("X force (N)").fill("12");
+ await dock.getByLabel("Structural resolution (6–12)").fill("6");
+ await dock.getByLabel("Thermal resolution (6–24)").fill("6");
+ await approval.check();
+ await run.click();
+ await expect(complete).toBeVisible({timeout:90000});
+ await expect(fields).toHaveCount(1);
+ await dock.getByLabel("Base temperature (°C)").fill("35");
+ await expect(complete).toHaveCount(0);
+ await expect(fields).toHaveCount(0);
+ await expect(approval).not.toBeChecked();
+ await expect(run).toBeDisabled();
+ await approval.check();
+ await expect(run).toBeEnabled();
 });
