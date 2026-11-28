@@ -14,7 +14,7 @@ import * as THREE from "three";
 import type {NominalLayerMap} from "./lpbf-layer-mapping";
 import {voxelizePart,projectVoxelValues} from "./voxel-thermal";
 
-export const LPBF_MODEL_VERSION="lpbf-solid-transient-0.1";
+export const LPBF_MODEL_VERSION="lpbf-solid-transient-0.2";
 export type LpbfInputs={
  laserPowerW:number;scanSpeedMmS:number;hatchSpacingMm:number;
  layerThicknessMm:number;absorbedFraction:number;recoatSecondsPerLayer:number;
@@ -168,14 +168,14 @@ export function simulateLpbfTransient(
    if(!(dt>0))break;
    if(scanning){
     const heat=depositedPower*dt;
-    for(const i of incoming)t[i]+=heat/(capJ*incoming.length);
+    for(const i of incoming){t[i]+=heat/(capJ*incoming.length);peakThisSlab=Math.max(peakThisSlab,t[i]);}
     absorbed+=heat;
    }
    const losses=transientHeatStep({
     cells,temp:t,active,neighbors,zBase,cellSizeM:hM,dt,input
    });
    plateLoss+=losses.plateEnergyJ;convLoss+=losses.convectiveEnergyJ;
-   for(const i of incoming)peakThisSlab=Math.max(peakThisSlab,t[i]);
+   for(let i=0;i<t.length;i++)if(active[i]){if(!Number.isFinite(t[i]))throw Error("Non-finite computed temperature: no output published.");peakThisSlab=Math.max(peakThisSlab,t[i]);}
    elapsed+=dt;timeSteps++;
    if(timeSteps>120500)throw Error("Transient worker exceeded safe iteration count.");
    if(scanning)remainingScan=Math.max(0,remainingScan-dt);
@@ -208,6 +208,7 @@ export function simulateLpbfTransient(
   limitations:[
    "Unvalidated solid-state heat diffusion prototype. No phase change, powder-bed conduction, melt-pool hydrodynamics or temperature-dependent material properties.",
    "Laser energy is spatially distributed uniformly over each occupied coarse voxel slab, not a moving beam or actual scan strategy.",
+   "Peak records all active cells after heating and diffusion substeps; this is a numerical diagnostic, not a physical melt-pool temperature.",
    "Thermal voxels aggregate many physical printed layers. Time evolution is approximate; nominal layer count and hatch spacing only determine assumed scanning/recoating duration.",
    "A temperature at or above the supplied solidus is OUTSIDE this solver's solid-state validity and must not be reported as a calibrated melt-pool prediction.",
    "Straight fixed-conductivity conduction, idealized plate contact, ambient convection and simplified closed-manifold geometry; supports, radiation and physical powder are not represented.",
