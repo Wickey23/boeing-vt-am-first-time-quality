@@ -12,7 +12,7 @@ import {validateScanPlan,positionOnScanSegment,type ScanPlan,type ScanSegment} f
 import {
  LPBF_DEMO_INPUTS,validateLpbfInputs,type LpbfInputs,type LpbfResult,type LpbfFrame,type LpbfProbePoint,type LpbfProbeSample
 } from "./lpbf-transient";
-export const MOVING_SOURCE_VERSION="lpbf-raster-enthalpy-0.1";
+export const MOVING_SOURCE_VERSION="lpbf-raster-enthalpy-0.2";
 export type MovingInputs=LpbfInputs&{
  beamRadiusMm:number;liquidusC:number;latentHeatJKg:number;
 };
@@ -104,7 +104,7 @@ export function movingEnthalpyStep(args:{
  * Exposed in UI as a bounded, unvalidated engineering-research calculation. */
 export function simulateMovingSource(
  buffer:ArrayBuffer,unitScale:number,input:MovingInputs,
- onProgress?:(done:number,total:number)=>void,scanPlan?:ScanPlan,stepScale=1,probePoint?:LpbfProbePoint
+ onProgress?:(done:number,total:number)=>void,scanPlan?:ScanPlan,stepScale=1,probePoint?:LpbfProbePoint,scanOrigin:"imported"|"generated-voxel"="imported"
 ):LpbfResult{
  validateMovingInputs(input);
  if(!Number.isFinite(stepScale)||stepScale<.25||stepScale>1)throw Error("Numerical time-step scaling must be 0.25–1.");
@@ -198,11 +198,11 @@ export function simulateMovingSource(
   if(probeSamples.length>2050)throw Error("Thermal probe exceeded sampling cap; no history published.");
  };
  const notes=[
-  scanPlan?"Imported, content-hashed numerical CSV coordinates; the actual machine file, scan calibration, layer mapping and measured timing are not verified.":"Unvalidated raster research model: invented serpentine bounding-box tracks, not a real slicer, measured laser path or qualified scan strategy.",
+  scanPlan?scanOrigin==="generated-voxel"?"Generated occupied-voxel raster, content-hashed; not a machine scan path or physical hatch schedule.":"Imported, content-hashed numerical CSV coordinates; the actual machine file, scan calibration, layer mapping and measured timing are not verified.":"Unvalidated raster research model: invented serpentine bounding-box tracks, not a real slicer, measured laser path or qualified scan strategy.",
   "Gaussian beam is discretized at voxel scale; effective numerical radius is the larger of beam radius and half a voxel. Typical physical LPBF beam spots are not resolved by this coarse browser grid.",
   "Latent heat is represented by a linear equilibrium solidus–liquidus enthalpy interval, with constant solid properties. No powder conduction, evaporation, fluid convection, fluid flow, recoil pressure or keyhole physics.",
   "A computed liquid fraction is a mathematical equilibrium indicator, not a validated melt-pool size, porosity mechanism or printability decision.",
-  scanPlan?"Imported tracks are mapped to coarse virtual slabs, not validated physical printed layers; machine delays, laser-off timing other than explicit zero-power segments, recoater interference and inactive powder are not represented.":"Raster repeats on each activated virtual slab to approximate aggregated physical layers; turnaround timing, scan islands, recoater interference and inactive powder are not represented.",
+  scanPlan?"Explicit tracks are mapped to coarse virtual slabs, not validated physical printed layers; machine delays, laser-off timing other than explicit zero-power segments, recoater interference and inactive powder are not represented.":"Raster repeats on each activated virtual slab to approximate aggregated physical layers; turnaround timing, scan islands, recoater interference and inactive powder are not represented.",
   "Plate is a fixed-temperature idealized reservoir. Radiation and thermal expansion/residual-stress coupling are omitted.",
   "Numerical energy conservation does not equal mesh convergence or validation against AM Bench measurements.",
   "Does not predict part failure, cracking, residual stress, distortion, porosity, fatigue performance or first-time acceptance."
@@ -263,8 +263,9 @@ export function simulateMovingSource(
     }
    }else remainingDwell=Math.max(0,remainingDwell-dt);
    // Track within-slab temperature peaks (snapshots alone miss laser pulses).
-   for(const i of newCells){
+   for(let i=0;i<energy.length;i++)if(active[i]){
     const H=energy[i]/capacity,T=temperatureFromEnthalpy(H,input);
+    if(!Number.isFinite(T))throw Error("Non-finite thermal temperature; output discarded.");
     peak=Math.max(peak,T);
     maxLiquid=Math.max(maxLiquid,Math.max(0,Math.min(1,
      (T-input.solidusC)/(input.liquidusC-input.solidusC))));
@@ -298,7 +299,7 @@ export function simulateMovingSource(
   relativeEnergyImbalance:relative,peakSolidTemperatureC:peak,
   exceedsSolidus:peak>=input.solidusC,timeSteps:steps
  };
- return {engine:scanPlan?"lpbf-imported-enthalpy-0.1":MOVING_SOURCE_VERSION,inputs:{...input},
+ return {engine:scanPlan?(scanOrigin==="generated-voxel"?"lpbf-occupied-voxel-enthalpy-0.1":"lpbf-imported-enthalpy-0.2"):MOVING_SOURCE_VERSION,inputs:{...input},
   layerMapping:mapping,
   probe:probePoint&&probeCenter?{
    model:"INTERNAL_THERMAL_VOXEL_PROBE_UNVALIDATED",requestedMm:{...probePoint},sampledVoxelCenterMm:probeCenter,
