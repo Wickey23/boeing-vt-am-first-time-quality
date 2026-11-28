@@ -1,0 +1,28 @@
+name: NIST IN718 tensile source audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-nist-in718-tensile.py'
+      - '.github/workflows/nist-in718-tensile-source-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tensile-source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire original tensile source files
+        run: python scripts/audit-nist-in718-tensile.py
+      - name: Preserve originals and audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nist-in718-tensile-source-audit
+          path: research-audit/nist-in718-tensile/
+          if-no-files-found: warn
+          retention-days: 30
