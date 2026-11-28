@@ -39,7 +39,9 @@ export function buildPrecisionStep<Shape>(part:CadPart,kernel:PrecisionKernel<Sh
   let body=own(kernel.create(plan.base));
   for(const op of plan.operations){
    const tool=own(kernel.create(op.tool));
-   body=own(op.kind==="cut"?kernel.cut(body,tool):kernel.fuse(body,tool));
+   const next=op.kind==="cut"?kernel.cut(body,tool):kernel.fuse(body,tool);
+   if(owned.has(next))throw Error("Precision kernel Boolean returned a previously owned handle.");
+   body=own(next);
   }
   const volumeMm3=kernel.volume(body);
   if(!Number.isFinite(volumeMm3)||volumeMm3<=0||Math.abs(volumeMm3-plan.nominalVolumeMm3)/plan.nominalVolumeMm3>PRECISION_VOLUME_TOLERANCE)throw Error("Precision kernel volume does not match the validated CAD definition.");
@@ -47,6 +49,8 @@ export function buildPrecisionStep<Shape>(part:CadPart,kernel:PrecisionKernel<Sh
   if(!(step instanceof Blob)||step.size===0)throw Error("Precision kernel returned no STEP data.");
   return {step,volumeMm3,operationCount:plan.operations.length};
  }finally{
-  for(const shape of [...owned].reverse())kernel.dispose(shape);
+  const cleanupErrors:unknown[]=[];
+  for(const shape of [...owned].reverse())try{kernel.dispose(shape);}catch(error){cleanupErrors.push(error);}
+  if(cleanupErrors.length)throw new AggregateError(cleanupErrors,"Precision kernel shape cleanup failed; output withheld.");
  }
 }
