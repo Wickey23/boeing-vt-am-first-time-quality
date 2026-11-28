@@ -3,6 +3,8 @@ import {useEffect,useRef,useState} from "react";
 import {BookOpen,ChevronLeft,ChevronRight,X} from "lucide-react";
 import {TOUR_KEY,TOUR_STEPS,readTourProgress,type TourStep} from "@/lib/workbench-tour";
 import "./workbench-tour.css";
+import WorkbenchTourCoach,{requestCoach} from "./WorkbenchTourCoach";
+import {TOUR_TARGETS} from "@/lib/workbench-tour-targets";
 
 export default function WorkbenchTour({onExplore,onPractice,practiceAvailable}:{onExplore:(step:TourStep)=>void;onPractice:()=>void;practiceAvailable:boolean}){
  const [progress,setProgress]=useState({completed:false,step:0});
@@ -15,7 +17,7 @@ export default function WorkbenchTour({onExplore,onPractice,practiceAvailable}:{
  useEffect(()=>{if(loaded)try{localStorage.setItem(TOUR_KEY,JSON.stringify(progress));}catch{}},[progress,loaded]);
  useEffect(()=>{const d=modal.current;if(!d)return;if(open&&!d.open)d.showModal();else if(!open&&d.open)d.close();},[open]);
  useEffect(()=>{if(open)heading.current?.focus();},[open,progress.step]);
- const close=()=>{setOpen(false);trigger.current?.focus();};
+ const close=()=>{modal.current?.close();setOpen(false);trigger.current?.focus();};
  const step=TOUR_STEPS[progress.step];
  const move=(n:number)=>setProgress(p=>({...p,step:Math.max(0,Math.min(TOUR_STEPS.length-1,n))}));
  const finish=()=>{setProgress({completed:true,step:0});close();};
@@ -34,8 +36,10 @@ export default function WorkbenchTour({onExplore,onPractice,practiceAvailable}:{
     <div className="oaTourLimit"><strong>Important limitation</strong><p>{step.limit}</p></div>
     {step.practice&&<div className="oaTourPractice"><button type="button" disabled={!practiceAvailable} onClick={()=>{close();onPractice();}}>Load 20 mm practice cube</button><small>{practiceAvailable?"Synthetic geometry only; confirm units before analysis.":"Practice is available only when the workspace is ready and no part is loaded. Your saved study is preserved."}</small></div>}
     {(step.stage||step.href)&&<button type="button" className="oaTourExplore" onClick={()=>{close();onExplore(step);}}>Open this area in the app</button>}
+    {TOUR_TARGETS[progress.step]&&<button type="button" className="oaTourExplore" onClick={()=>{close();requestCoach(progress.step);onExplore(step);}}>Practice with highlighted controls</button>}
    </div>
    <footer className="oaTourFooter"><button type="button" onClick={close}>Save & close</button><div><button type="button" disabled={progress.step===0} onClick={()=>move(progress.step-1)}><ChevronLeft size={16}/> Back</button>{progress.step===TOUR_STEPS.length-1?<button type="button" className="oaTourPrimary" onClick={finish}>Finish walkthrough</button>:<button type="button" className="oaTourPrimary" onClick={()=>move(progress.step+1)}>Next <ChevronRight size={16}/></button>}</div></footer>
   </dialog>
+  <WorkbenchTourCoach onReturn={chapter=>{move(chapter);setOpen(true);}}/>
  </>;
 }
