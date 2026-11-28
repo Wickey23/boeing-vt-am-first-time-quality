@@ -112,6 +112,22 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
     {!!f.triangleIds.length&&<button type="button" className="oaSecondaryRun" onClick={()=>onFocus(f.triangleIds)}>
       <Eye size={14}/> Highlight {f.triangleIds.length.toLocaleString()} relevant STL triangles in 3D</button>}
    </article>)}
+   {result.sections?<details className="oaPreflightAssumptions">
+    <summary>Physical build cross-sections ({result.sections.samples.length} sample planes)</summary>
+    <p className="oaSubtle">Measured STL plane intersections at {result.sections.spacingMm.toPrecision(4)} mm spacing. This is a coarse geometry profile, not the machine layer height, toolpath or predicted thermal history.</p>
+    <div style={{display:"flex",alignItems:"flex-end",gap:1,height:100,borderBottom:"1px solid currentColor"}} role="img" aria-label="Cross-sectional area profile from bottom to top of build">
+     {result.sections.samples.map((sample,i)=>{
+      const peak=Math.max(...result.sections!.samples.map(s=>s.areaMm2),1e-12);
+      return <div key={i} title={sample.heightMm.toFixed(3)+" mm: "+sample.areaMm2.toFixed(3)+" mm²"} style={{flex:1,minWidth:0,height:(100*sample.areaMm2/peak)+"%",background:"#4784a8"}}/>;
+     })}
+    </div>
+    <p className="oaSubtle">Bottom → top of build · area range {Math.min(...result.sections.samples.map(s=>s.areaMm2)).toPrecision(4)}–{Math.max(...result.sections.samples.map(s=>s.areaMm2)).toPrecision(4)} mm².</p>
+    <div style={{maxHeight:200,overflow:"auto"}}><table style={{width:"100%",fontSize:12,textAlign:"right"}}>
+     <thead><tr><th>Height (mm)</th><th>Area (mm²)</th><th>Contour (mm)</th></tr></thead>
+     <tbody>{result.sections.samples.map((s,i)=><tr key={i}><td>{s.heightMm.toFixed(3)}</td><td>{s.areaMm2.toFixed(3)}</td><td>{s.contourLengthMm.toFixed(3)}</td></tr>)}</tbody>
+    </table></div>
+    <p className="oaSubtle">The source-hashed JSON includes all sample values. Small features between sample planes may be missed; no unsupported-island, recoater or distortion prediction is implied.</p>
+   </details>:<p className="oaSubtle">Physical section profile unavailable: a single closed, consistently oriented solid STL is required.</p>}
    <details className="oaPreflightUnassessed">
     <summary>Not predicted — show missing manufacturing and model evidence ({unknowns.length})</summary>
     {unknowns.map(f=><p key={f.code}><b>{f.title}:</b> {f.observation} {f.nextAction}</p>)}
