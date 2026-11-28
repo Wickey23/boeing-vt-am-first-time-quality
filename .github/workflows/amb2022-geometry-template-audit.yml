@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/audit-amb2022-geometry-template.py'
       - 'scripts/reconcile-amb2022-geometry-template.py'
+      - 'scripts/audit-amb2022-stl-topology.py'
       - 'scripts/audit-amb2022-residual-strain.py'
       - '.github/workflows/amb2022-geometry-template-audit.yml'
   workflow_dispatch:
@@ -24,6 +25,8 @@ jobs:
         run: python scripts/audit-amb2022-residual-strain.py
       - name: Inspect CAD and exact template coordinate correspondence
         run: python scripts/reconcile-amb2022-geometry-template.py
+      - name: Evaluate STL topology tolerance sensitivity
+        run: python scripts/audit-amb2022-stl-topology.py
       - name: Preserve source evidence
         if: always()
         uses: actions/upload-artifact@v4
