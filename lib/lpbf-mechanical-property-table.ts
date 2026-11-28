@@ -2,10 +2,11 @@
  * Expansion coefficients are instantaneous (tangent), not secant CTE values.
  * No extrapolation or built-in alloy cards.
  */
+import {auditMechanicalProvenance,type MechanicalProvenance} from "./lpbf-mechanical-provenance";
 import type {J2Material} from "./lpbf-j2-material-research";
 export type MechanicalPropertyPoint=Omit<J2Material,"sourceLabel">&{temperatureC:number};
 export type MechanicalPropertyTable={materialLabel:string;sourceLabel:string;sourceKind:"synthetic"|"reviewed-user-data";
- expansionConvention:"instantaneous-cte";points:MechanicalPropertyPoint[]};
+ expansionConvention:"instantaneous-cte";points:MechanicalPropertyPoint[];provenance?:MechanicalProvenance};
 export function createMechanicalPropertyTable(input:MechanicalPropertyTable){
  if(!input.materialLabel.trim()||!input.sourceLabel.trim()||!["synthetic","reviewed-user-data"].includes(input.sourceKind)||
  input.expansionConvention!=="instantaneous-cte"||!Array.isArray(input.points)||input.points.length<2||input.points.length>200)
@@ -17,6 +18,9 @@ export function createMechanicalPropertyTable(input:MechanicalPropertyTable){
    E<100||E>1e6||nu<=-.9||nu>=.49||Y<=0||Y>=.05*E||H<100||H>1e6||a<0||a>1e-3)
    throw Error("Invalid or unordered mechanical property points.");
  }
+ const provenance=input.provenance?JSON.parse(JSON.stringify(input.provenance)) as MechanicalProvenance:undefined;
+ const audit=input.sourceKind==="reviewed-user-data"?auditMechanicalProvenance(points,input.materialLabel,provenance):undefined;
+ if(audit?.status==="BLOCKED")throw Error("Mechanical provenance blocked: "+audit.blockers.join(" "));
  function at(t:number):J2Material{
   if(!Number.isFinite(t)||t<points[0].temperatureC||t>points[points.length-1].temperatureC)
    throw Error("Temperature outside supplied mechanical data range; result withheld.");
@@ -35,5 +39,5 @@ export function createMechanicalPropertyTable(input:MechanicalPropertyTable){
   for(let i=1;i<knots.length;i++)integral+=(knots[i]-knots[i-1])*(at(knots[i]).thermalExpansionPerK+at(knots[i-1]).thermalExpansionPerK)/2;
   return Math.sign(t-reference)*integral;
  }
- return {parameters:{...input,points},at,expansion};
+ return {parameters:{...input,points,provenance},audit,at,expansion};
 }
