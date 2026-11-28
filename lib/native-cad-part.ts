@@ -1,28 +1,32 @@
 import {Shape,Path,ExtrudeGeometry,Mesh,MeshBasicMaterial} from "three";
 import {STLExporter} from "three/examples/jsm/exporters/STLExporter.js";
 
+import {rectangleCornerOutline,rectangleCornerArea,validateCorner,type CadCorner} from "./cad-corners";
 import {validateRevolveProfile,revolveGeometry,revolveMetrics} from "./cad-revolve";
 import {activeCadDefinition} from "./cad-feature-state";
 import {expandCadPatterns,type CadPattern} from "./cad-patterns";
 import {surfaceFeatureGeometry,type SurfaceFeature} from "./cad-surface-features";
 import {validatePolygon,polygonArea,polygonContainsCircle,type CadVertex} from "./cad-polygon";
 export type CadHole={id:string;xMm:number;yMm:number;diameterMm:number};
-export type CadPart={schema:1;name:string;profile:"rectangle"|"circle"|"polygon"|"revolve";vertices?:CadVertex[];widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number;holes?:CadHole[];surfaceFeatures?:SurfaceFeature[];patterns?:CadPattern[];suppressedIds?:string[]};
+export type CadPart={schema:1;name:string;profile:"rectangle"|"circle"|"polygon"|"revolve";vertices?:CadVertex[];widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number;holes?:CadHole[];surfaceFeatures?:SurfaceFeature[];patterns?:CadPattern[];suppressedIds?:string[];corner?:CadCorner};
 export const DEFAULT_CAD_PART:CadPart={schema:1,name:"Untitled part",profile:"rectangle",widthMm:40,lengthMm:30,diameterMm:40,depthMm:8,holeDiameterMm:0};
 export function validateCadPart(value:unknown):CadPart{
  if(!value||typeof value!=="object")throw Error("Invalid part document.");
  const p=value as CadPart;
  if(p.schema!==1||typeof p.name!=="string"||!p.name.trim()||p.name.length>80||!["rectangle","circle","polygon","revolve"].includes(p.profile))throw Error("Invalid part document.");
  for(const n of [p.widthMm,p.lengthMm,p.diameterMm,p.depthMm])if(!Number.isFinite(n)||n<.1||n>2000)throw Error("Dimensions must be 0.1–2000 mm.");
+ const corner=validateCorner(p.corner,p.widthMm,p.lengthMm);
+ if(p.profile!=="rectangle"&&corner.kind!=="none")throw Error("Corner treatment requires a rectangular profile.");
  if(p.profile==="revolve"){
   if(p.holeDiameterMm!==0||[p.holes,p.surfaceFeatures,p.patterns,p.suppressedIds].some(x=>x!==undefined&&(!Array.isArray(x)||x.length)))throw Error("Revolve mode uses only the radial section; extrusion features are not supported.");
   return {...p,vertices:validateRevolveProfile(p.vertices)};
  }
  const vertices=p.profile==="polygon"?validatePolygon(p.vertices):undefined;
+ const boundary=vertices??(corner.kind!=="none"?rectangleCornerOutline(p.widthMm,p.lengthMm,corner):undefined);
  const span=p.profile==="rectangle"?Math.min(p.widthMm,p.lengthMm):p.diameterMm;
  const suppression=p.suppressedIds??[];
  if(!Array.isArray(suppression)||suppression.some(id=>typeof id!=="string"))throw Error("Invalid suppression list.");
- if(!Number.isFinite(p.holeDiameterMm)||p.holeDiameterMm<0||!suppression.includes("center")&&(vertices?p.holeDiameterMm>0&&!polygonContainsCircle(vertices,{xMm:0,yMm:0},p.holeDiameterMm/2):p.holeDiameterMm>=span-.05))throw Error("The centered through-hole must fit inside the profile.");
+ if(!Number.isFinite(p.holeDiameterMm)||p.holeDiameterMm<0||!suppression.includes("center")&&(boundary?p.holeDiameterMm>0&&!polygonContainsCircle(boundary,{xMm:0,yMm:0},p.holeDiameterMm/2):p.holeDiameterMm>=span-.05))throw Error("The centered through-hole must fit inside the profile.");
  const holes=p.holes??[];
  if(!Array.isArray(holes)||holes.length>32)throw Error("At most 32 additional holes are supported.");
  const ids=new Set<string>(),all:CadHole[]=[];
@@ -33,7 +37,7 @@ export function validateCadPart(value:unknown):CadPart{
   ids.add(h.id);
   if(suppression.includes(h.id))continue;
   const radius=h.diameterMm/2,margin=.025;
-  const fits=vertices?polygonContainsCircle(vertices,h,radius):p.profile==="rectangle"?
+  const fits=boundary?polygonContainsCircle(boundary,h,radius):p.profile==="rectangle"?
    Math.abs(h.xMm)+radius+margin<p.widthMm/2&&Math.abs(h.yMm)+radius+margin<p.lengthMm/2:
    Math.hypot(h.xMm,h.yMm)+radius+margin<p.diameterMm/2;
   if(!fits)throw Error("Hole "+h.id+" must lie inside the profile.");
@@ -50,7 +54,7 @@ export function validateCadPart(value:unknown):CadPart{
   if(feature.kind==="pocket"&&feature.heightMm>=p.depthMm-.05)throw Error("Blind pocket must leave a solid floor.");
   if(feature.kind==="boss"&&p.depthMm+feature.heightMm>2000)throw Error("Boss exceeds overall height limit.");
   const radius=feature.diameterMm/2,margin=.025;
-  const fits=vertices?polygonContainsCircle(vertices,feature,radius):p.profile==="rectangle"?
+  const fits=boundary?polygonContainsCircle(boundary,feature,radius):p.profile==="rectangle"?
    Math.abs(feature.xMm)+radius+margin<p.widthMm/2&&Math.abs(feature.yMm)+radius+margin<p.lengthMm/2:
    Math.hypot(feature.xMm,feature.yMm)+radius+margin<p.diameterMm/2;
   if(!fits)throw Error("Surface feature "+feature.id+" must lie inside the profile.");
@@ -64,13 +68,13 @@ export function validateCadPart(value:unknown):CadPart{
   const {patterns,suppressedIds,...base}=active;
   validateCadPart({...base,...expanded});
  }
- return {...p,...(p.suppressedIds!==undefined?{suppressedIds:[...suppression]}:{}),...(p.patterns!==undefined?{patterns:p.patterns.map(x=>({...x}))}:{}),...(p.surfaceFeatures!==undefined?{surfaceFeatures:features.map(f=>({...f}))}:{}),...(vertices?{vertices}:{}),...(p.holes!==undefined?{holes:holes.map(h=>({id:h.id,xMm:h.xMm,yMm:h.yMm,diameterMm:h.diameterMm}))}:{})};
+ return {...p,...(p.corner!==undefined?{corner}:{}),...(p.suppressedIds!==undefined?{suppressedIds:[...suppression]}:{}),...(p.patterns!==undefined?{patterns:p.patterns.map(x=>({...x}))}:{}),...(p.surfaceFeatures!==undefined?{surfaceFeatures:features.map(f=>({...f}))}:{}),...(vertices?{vertices}:{}),...(p.holes!==undefined?{holes:holes.map(h=>({id:h.id,xMm:h.xMm,yMm:h.yMm,diameterMm:h.diameterMm}))}:{})};
 }
 export function cadPartStl(value:CadPart):string{
  const original=activeCadDefinition(validateCadPart(value)),p={...original,...expandCadPatterns(original)},shape=new Shape();
  if(p.profile==="rectangle"){
-  const x=p.widthMm/2,y=p.lengthMm/2;
-  shape.moveTo(-x,-y);shape.lineTo(x,-y);shape.lineTo(x,y);shape.lineTo(-x,y);shape.closePath();
+  const points=rectangleCornerOutline(p.widthMm,p.lengthMm,p.corner);
+  shape.moveTo(points[0].xMm,points[0].yMm);for(const point of points.slice(1))shape.lineTo(point.xMm,point.yMm);shape.closePath();
  }else if(p.profile==="polygon"){
   const points=p.vertices!;shape.moveTo(points[0].xMm,points[0].yMm);for(const point of points.slice(1))shape.lineTo(point.xMm,point.yMm);shape.closePath();
  }else{shape.absarc(0,0,p.diameterMm/2,0,Math.PI*2,false);shape.closePath();}
@@ -109,7 +113,7 @@ export function cadDocument(history:CadPart[],index:number):CadDocument{
 export function cadPartMetrics(value:CadPart){
  const original=activeCadDefinition(validateCadPart(value)),p={...original,...expandCadPatterns(original)};
  if(p.profile==="revolve")return revolveMetrics(p.vertices);
- const profileAreaMm2=p.profile==="polygon"?polygonArea(p.vertices!):p.profile==="circle"?Math.PI*p.diameterMm**2/4:p.widthMm*p.lengthMm;
+ const profileAreaMm2=p.profile==="polygon"?polygonArea(p.vertices!):p.profile==="circle"?Math.PI*p.diameterMm**2/4:rectangleCornerArea(p.widthMm,p.lengthMm,p.corner);
  const areaMm2=profileAreaMm2-Math.PI*(p.holeDiameterMm**2+(p.holes??[]).reduce((sum,h)=>sum+h.diameterMm**2,0))/4;
  const delta=(p.surfaceFeatures??[]).reduce((sum,f)=>sum+(f.kind==="boss"?1:-1)*Math.PI*f.diameterMm**2/4*f.heightMm,0);
  return {areaMm2,volumeMm3:areaMm2*p.depthMm+delta};
