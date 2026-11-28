@@ -1,0 +1,36 @@
+name: Experimental precision kernel qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/cad-precision-kernel.ts'
+      - 'lib/cad-replicad-adapter.ts'
+      - 'scripts/qualify-precision-kernel.mjs'
+      - '.github/workflows/precision-qualification.yml'
+permissions:
+  contents: read
+concurrency:
+  group: precision-qualification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install exact experimental runtime versions without changing the production manifest
+        run: npm install --no-save --package-lock=false --ignore-scripts replicad@1.2.1 replicad-opencascadejs@1.2.1
+      - name: Execute native CAD to STEP qualification
+        run: node --import tsx scripts/qualify-precision-kernel.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: precision-kernel-qualification
+          path: precision-qualification/
+          if-no-files-found: error
+          retention-days: 14
