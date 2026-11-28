@@ -1,6 +1,7 @@
 import {validateCadServiceInputs,solveCadServiceRevision,type CadServiceInputs} from "./cad-service-comparison";
+import type {MeshSensitivityLimits} from "./cad-mesh-sensitivity";
 export type ServiceLimits={maxStressMPa?:number;maxDisplacementMm?:number;maxTemperatureC?:number};
-export type VariantServiceConstraints={inputs:CadServiceInputs;limits:ServiceLimits};
+export type VariantServiceConstraints={inputs:CadServiceInputs;limits:ServiceLimits;meshSensitivity?:MeshSensitivityLimits};
 export type ServiceSummary=Awaited<ReturnType<typeof solveCadServiceRevision>>;
 export function validateVariantServiceConstraints(value:VariantServiceConstraints){
  validateCadServiceInputs(value.inputs);
