@@ -1,3 +1,4 @@
+import {countInvalidVertexLinks} from "./stl-vertex-links";
 import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 export type MeshFinding={code:string;level:"blocker"|"review";message:string};
 export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;degenerateTriangles?:number;nonManifoldVertices?:number;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
@@ -36,16 +37,7 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  // In a closed manifold, each vertex link must be a single cycle.
  // Two otherwise closed shells touching at one vertex form two cycles.
  if(open===0&&nonManifold===0){
-  for(const link of links.values()){
-   const adj=new Map<number,number[]>();
-   for(const [a,b] of link){const aa=adj.get(a)??[];aa.push(b);adj.set(a,aa);const bb=adj.get(b)??[];bb.push(a);adj.set(b,bb);}
-   if([...adj.values()].some(v=>v.length!==2)){nonManifoldVertices++;continue;}
-   const first=adj.keys().next().value as number|undefined;
-   if(first===undefined)continue;
-   const seen=new Set<number>(),stack=[first];
-   while(stack.length){const n=stack.pop()!;if(seen.has(n))continue;seen.add(n);for(const k of adj.get(n)??[])if(!seen.has(k))stack.push(k);}
-   if(seen.size!==adj.size)nonManifoldVertices++;
-  }
+  nonManifoldVertices=countInvalidVertexLinks(links.values());
  }
  const findings:MeshFinding[]=[];
  if(degenerateTriangles)findings.push({code:"DEGENERATE_TRIANGLES",level:"blocker",message:`${degenerateTriangles} zero-area or collapsed triangles detected. Repair the STL before numerical analysis.`});
