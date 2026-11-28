@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
-import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
+import {DEFAULT_CAD_PART,validateCadPart,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
+import {verifiedCadExport,type CadMeshVerification} from "@/lib/cad-mesh-verification";
 import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
 import CadPatternEditor from "./CadPatternEditor";
@@ -27,6 +28,7 @@ export default function NativePartStudio(){
  const [sketchOpen,setSketchOpen]=useState(false);
  const importInput=useRef<HTMLInputElement>(null);
  const [previewError,setPreviewError]=useState("");
+ const [meshResult,setMeshResult]=useState<{part:CadPart;verification:CadMeshVerification}|null>(null);
  const current=history[index];
  const dirty=JSON.stringify(current)!==JSON.stringify(draft);
  const previewing=dirty&&previewDraft;
@@ -41,8 +43,8 @@ export default function NativePartStudio(){
   catch{setError("Saved part could not be restored.");}
  },[]);
  useEffect(()=>{
-  try{const next=URL.createObjectURL(new Blob([cadPartStl(displayedPart)],{type:"model/stl"}));setUrl(next);setPreviewError("");return()=>URL.revokeObjectURL(next);}
-  catch(e){setUrl(undefined);setPreviewError(e instanceof Error?e.message:"Cannot render part.");}
+  try{const result=verifiedCadExport(displayedPart);const next=URL.createObjectURL(new Blob([result.stl],{type:"model/stl"}));setUrl(next);setMeshResult({part:displayedPart,verification:result.verification});setPreviewError("");return()=>URL.revokeObjectURL(next); }
+  catch(e){setUrl(undefined);setMeshResult(null);setPreviewError(e instanceof Error?e.message:"Cannot render part.");}
  },[displayedPart]);
  function changeProfile(profile:CadPart["profile"]){
   if(profile==="sweep"){
@@ -65,7 +67,7 @@ export default function NativePartStudio(){
   }
  }
  function apply(){
-  try{const p=validateCadPart(draft);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);setError("");setNotice("Feature regenerated.");}
+  try{const p=validateCadPart(draft);verifiedCadExport(p);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);setError("");setNotice("Feature regenerated.");}
   catch(e){setError(e instanceof Error?e.message:"Invalid feature.");}
  }
  function move(i:number){setIndex(i);setDraft(history[i]);setPreviewDraft(false);setError("");setNotice("");}
@@ -82,7 +84,7 @@ export default function NativePartStudio(){
   if(!a.ready||dirty)return;
   if(a.file&&!window.confirm("Replace the current analysis part with this CAD revision? Export any existing engineering results first."))return;
   try{
-   const file=new File([cadPartStl(current)],cadPartFileName(current),{type:"model/stl"});
+   const file=new File([verifiedCadExport(current).stl],cadPartFileName(current),{type:"model/stl"});
    a.upload(file);a.update("unitScale",1);a.setProjectName(current.name);router.push("/copilot/workbench");
   }catch(e){setError(e instanceof Error?e.message:"Could not send part to analysis.");}
  }
@@ -96,11 +98,11 @@ export default function NativePartStudio(){
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}>Redo</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>{try{localStorage.setItem(KEY,JSON.stringify(cadDocument(history,index)));setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}>Save part</button>
-   <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current),cadPartStl(current),"model/stl")}>Export STL</button>
+   <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{try{download(cadPartFileName(current),verifiedCadExport(current).stl,"model/stl");}catch(e){setError(e instanceof Error?e.message:"CAD export failed.");}}}>Export STL</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json")}>Export editable part</button>
    <button style={buttonStyle} onClick={()=>importInput.current?.click()}>Open editable part</button>
    <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
-   <button style={buttonStyle} disabled={dirty||!a.ready} onClick={analyze}>Analyze current revision</button>
+   <button style={buttonStyle} disabled={dirty||!a.ready||meshResult?.part!==current} onClick={analyze}>Analyze current revision</button>
   </nav>
   <div style={{display:"flex",flexWrap:"wrap",flex:1,gap:1}}>
    <aside aria-label="Feature tree" style={{background:"#f6f8fb",padding:14,flex:"0 1 180px",minWidth:160}}>
@@ -115,6 +117,7 @@ export default function NativePartStudio(){
     {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
+    {meshResult?.part===displayedPart&&<div role="status" style={{padding:"6px 10px",fontSize:12,background:"#f6f8fb"}}>Geometry check passed · {meshResult.verification.mesh.triangles.toLocaleString()} triangles · single closed, consistently oriented shell · nominal volume deviation {(meshResult.verification.relativeVolumeError*100).toFixed(3)}%. Not a manufacturing or structural approval.</div>}
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
     </>}
    </section>
