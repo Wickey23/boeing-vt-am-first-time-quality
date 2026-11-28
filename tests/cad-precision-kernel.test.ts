@@ -22,10 +22,10 @@ test("kernel adapter uses independent handles and disposes them even on failure"
  assert.throws(()=>buildPrecisionStep(part,{...kernel,volume:()=>1}),/volume/);
  assert.equal(disposed.length,created.length);
 });
-test("Replicad structural adapter delegates and releases mass properties (mock, not WASM)",()=>{
+test("Replicad structural adapter delegates volume measurement and releases shape (mock, not WASM)",()=>{
  let released=0,shapeReleased=0;
  const body:ReplicadBody={cut:()=>body,fuse:()=>body,blobSTEP:()=>new Blob(["mock"]),delete:()=>{shapeReleased++;}};
- const api:ReplicadApi={makeBox:()=>body,makeCylinder:()=>body,measureShapeVolumeProperties:()=>({volume:9600,delete:()=>{released++;}})};
+ const api:ReplicadApi={makeBox:()=>body,makeCylinder:()=>body,measureVolume:()=>{released++;return 9600;}};
  const result=buildPrecisionStep(DEFAULT_CAD_PART,replicadKernel(api));
  assert.equal(result.volumeMm3,9600);assert.equal(released,1);assert.equal(shapeReleased,1);
 });
