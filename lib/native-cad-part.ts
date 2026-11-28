@@ -1,0 +1,35 @@
+import {Shape,Path,ExtrudeGeometry,Mesh,MeshBasicMaterial} from "three";
+import {STLExporter} from "three/examples/jsm/exporters/STLExporter.js";
+
+export type CadPart={schema:1;name:string;profile:"rectangle"|"circle";widthMm:number;lengthMm:number;diameterMm:number;depthMm:number;holeDiameterMm:number};
+export const DEFAULT_CAD_PART:CadPart={schema:1,name:"Untitled part",profile:"rectangle",widthMm:40,lengthMm:30,diameterMm:40,depthMm:8,holeDiameterMm:0};
+export function validateCadPart(value:unknown):CadPart{
+ if(!value||typeof value!=="object")throw Error("Invalid part document.");
+ const p=value as CadPart;
+ if(p.schema!==1||typeof p.name!=="string"||!p.name.trim()||p.name.length>80||!["rectangle","circle"].includes(p.profile))throw Error("Invalid part document.");
+ for(const n of [p.widthMm,p.lengthMm,p.diameterMm,p.depthMm])if(!Number.isFinite(n)||n<.1||n>2000)throw Error("Dimensions must be 0.1–2000 mm.");
+ const span=p.profile==="rectangle"?Math.min(p.widthMm,p.lengthMm):p.diameterMm;
+ if(!Number.isFinite(p.holeDiameterMm)||p.holeDiameterMm<0||p.holeDiameterMm>=span-.05)throw Error("The centered through-hole must fit inside the profile.");
+ return {...p};
+}
+export function cadPartStl(value:CadPart):string{
+ const p=validateCadPart(value),shape=new Shape();
+ if(p.profile==="rectangle"){
+  const x=p.widthMm/2,y=p.lengthMm/2;
+  shape.moveTo(-x,-y);shape.lineTo(x,-y);shape.lineTo(x,y);shape.lineTo(-x,y);shape.closePath();
+ }else{shape.absarc(0,0,p.diameterMm/2,0,Math.PI*2,false);shape.closePath();}
+ if(p.holeDiameterMm>0){
+  const hole=new Path();hole.absarc(0,0,p.holeDiameterMm/2,0,Math.PI*2,true);hole.closePath();shape.holes.push(hole);
+ }
+ const geometry=new ExtrudeGeometry(shape,{depth:p.depthMm,steps:1,bevelEnabled:false,curveSegments:32});
+ const material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
+ try{
+  mesh.updateMatrixWorld(true);
+  const stl=new STLExporter().parse(mesh,{binary:false});
+  if(typeof stl!=="string")throw Error("STL export failed.");
+  return stl;
+ }finally{geometry.dispose();material.dispose();}
+}
+export function cadPartFileName(p:CadPart):string{
+ return (p.name.trim().replace(/[^a-zA-Z0-9_-]+/g,"-").slice(0,70)||"part")+".stl";
+}
