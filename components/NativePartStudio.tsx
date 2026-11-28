@@ -8,6 +8,7 @@ import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,readCadDocum
 import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
 import CadPatternEditor from "./CadPatternEditor";
+import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
 const KEY="orientai-native-part-v1";
@@ -24,6 +25,11 @@ export default function NativePartStudio(){
  const dirty=JSON.stringify(current)!==JSON.stringify(draft);
  const previewing=dirty&&previewDraft;
  const displayedPart=previewing?draft:current;
+ let featureStates:Record<string,FeatureState>={};
+ try{featureStates=cadFeatureStates(draft);}catch{}
+ function toggleFeature(id:string){setDraft(p=>({...p,suppressedIds:(p.suppressedIds??[]).includes(id)?(p.suppressedIds??[]).filter(x=>x!==id):[...(p.suppressedIds??[]),id]}));setPreviewDraft(true);}
+ function deleteFeature(id:string){const dependent=(draft.patterns??[]).filter(p=>p.sourceId===id);if(dependent.length&&!window.confirm("Remove this feature and its "+dependent.length+" linked pattern(s) from the draft?"))return;setDraft(p=>removeCadFeature(p,id));setPreviewDraft(true);}
+ const featureToggle=(id:string)=><button type="button" aria-label={(draft.suppressedIds??[]).includes(id)?"Restore "+id:"Suppress "+id} onClick={()=>toggleFeature(id)}>{(draft.suppressedIds??[]).includes(id)?"Restore":"Suppress"}</button>;
  useEffect(()=>{
   try{const raw=localStorage.getItem(KEY);if(raw){const d=readCadDocument(JSON.parse(raw));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);}}
   catch{setError("Saved part could not be restored.");}
@@ -72,14 +78,14 @@ export default function NativePartStudio(){
   </nav>
   <div style={{display:"flex",flexWrap:"wrap",flex:1,gap:1}}>
    <aside aria-label="Feature tree" style={{background:"#f6f8fb",padding:14,flex:"0 1 180px",minWidth:160}}>
-    <strong>Feature tree</strong><p>Origin · XY plane</p><p>Sketch 1 · {current.profile}</p><p>Extrude 1 · {current.depthMm} mm</p>{current.holeDiameterMm>0&&<p>Hole 1 · Ø {current.holeDiameterMm} mm</p>}
-    {(current.holes??[]).map((h,i)=><p key={h.id}>Hole {i+2} · Ø {h.diameterMm} mm · ({h.xMm}, {h.yMm})</p>)}
-    {(current.surfaceFeatures??[]).map((f,i)=><p key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</p>)}
-    {(current.patterns??[]).map((p,i)=><p key={p.id}>{p.kind==="linear"?"Linear":"Circular"} pattern {i+1} · {p.count} instances</p>)}
+    <strong>Feature tree</strong><p>Origin · XY plane</p><p>Sketch 1 · {draft.profile}</p><p>Extrude 1 · {draft.depthMm} mm</p>{draft.holeDiameterMm>0&&<div>Centered hole · Ø {draft.holeDiameterMm} mm <small>{featureStates.center}</small> {featureToggle("center")}</div>}
+    {(draft.holes??[]).map((h,i)=><div key={h.id}>Hole {i+1} · Ø {h.diameterMm} mm <small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
+    {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
+    {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
-    {sketchOpen?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>({...p,...patch}));setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
+    {sketchOpen?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
@@ -90,7 +96,7 @@ export default function NativePartStudio(){
     <form onSubmit={e=>{e.preventDefault();apply();}} style={{display:"grid",gap:12}}>
      <label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>
      <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>setDraft(p=>({...p,profile:e.target.value as CadPart["profile"]}))}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option></select></label>
-     {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>setDraft(p=>({...p,[key]:Number(e.target.value)}))}/></label>)}
+     {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>{const n=Number(e.target.value);if(key==="holeDiameterMm"&&n===0&&draft.holeDiameterMm>0)deleteFeature("center");else setDraft(p=>({...p,[key]:n}));}}/></label>)}
      {draft.profile==="polygon"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Outline vertices (mm)</legend>
       {(draft.vertices??[]).map((v,i)=><div key={i} style={{display:"flex",gap:4}}>{(["xMm","yMm"] as const).map(k=><label key={k} style={{flex:1,minWidth:0}}>{i+1} {k==="xMm"?"X":"Y"}<input type="number" step="any" aria-label={`Vertex ${i+1} ${k}`} style={{width:"100%"}} value={v[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,vertices:(p.vertices??[]).map((q,j)=>j===i?{...q,[k]:n}:q)}));}}/></label>)}</div>)}
       <button type="button" onClick={()=>setSketchOpen(true)}>Draw outline in XY sketch</button>
@@ -100,7 +106,7 @@ export default function NativePartStudio(){
       {(draft.holes??[]).map((h,i)=><div key={h.id} style={{display:"grid",gap:4,borderBottom:"1px solid #cbd5df",paddingBottom:8}}>
        <strong>Hole {i+1}</strong>
        {(["xMm","yMm","diameterMm"] as const).map(k=><label key={k}>{k==="xMm"?"X center (mm)":k==="yMm"?"Y center (mm)":"Diameter (mm)"}<input aria-label={`Hole ${i+1} ${k}`} type="number" step="any" style={{width:"100%"}} value={h[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,holes:(p.holes??[]).map(v=>v.id===h.id?{...v,[k]:n}:v)}));}}/></label>)}
-       <button type="button" onClick={()=>setDraft(p=>({...p,holes:(p.holes??[]).filter(v=>v.id!==h.id)}))}>Remove hole {i+1}</button>
+       <button type="button" onClick={()=>deleteFeature(h.id)}>Remove hole {i+1}</button>
       </div>)}
       <button type="button" disabled={(draft.holes??[]).length>=32} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,holes:[...(p.holes??[]),{id,xMm:0,yMm:0,diameterMm:Math.min(5,(p.profile==="rectangle"?Math.min(p.widthMm,p.lengthMm):p.diameterMm)/4)}]}));}}>Add positioned hole</button>
       <small>Each hole must fit entirely inside the profile without touching any other hole. Adjust coordinates before regeneration.</small>
@@ -109,12 +115,12 @@ export default function NativePartStudio(){
       {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id} style={{display:"grid",gap:4,borderBottom:"1px solid #cbd5df",paddingBottom:8}}>
        <strong>{f.kind==="boss"?"Additive boss":"Blind pocket"} {i+1}</strong>
        {(["xMm","yMm","diameterMm","heightMm"] as const).map(k=><label key={k}>{k==="xMm"?"X center (mm)":k==="yMm"?"Y center (mm)":k==="diameterMm"?"Diameter (mm)":f.kind==="boss"?"Height (mm)":"Cut depth (mm)"}<input aria-label={`Surface feature ${i+1} ${k}`} type="number" step="any" style={{width:"100%"}} value={f[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,surfaceFeatures:(p.surfaceFeatures??[]).map(v=>v.id===f.id?{...v,[k]:n}:v)}));}}/></label>)}
-       <button type="button" onClick={()=>setDraft(p=>({...p,surfaceFeatures:(p.surfaceFeatures??[]).filter(v=>v.id!==f.id)}))}>Remove feature {i+1}</button>
+       <button type="button" onClick={()=>deleteFeature(f.id)}>Remove feature {i+1}</button>
       </div>)}
       {(["boss","pocket"] as const).map(kind=><button key={kind} type="button" disabled={(draft.surfaceFeatures??[]).length>=16} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,surfaceFeatures:[...(p.surfaceFeatures??[]),{id,kind,xMm:0,yMm:0,diameterMm:5,heightMm:kind==="boss"?4:p.depthMm/2}]}));}}>{kind==="boss"?"Add circular boss":"Add blind pocket"}</button>)}
       <small>Features are anchored to the base top face and cannot overlap other features. Pockets must leave a solid floor.</small>
      </fieldset>
-     <CadPatternEditor part={draft} onChange={patterns=>{setDraft(p=>({...p,patterns}));setPreviewDraft(true);}}/>
+     <CadPatternEditor part={draft} onChange={patterns=>{setDraft(p=>({...p,patterns,suppressedIds:(p.suppressedIds??[]).filter(id=>!(p.patterns??[]).some(x=>x.id===id)||patterns.some(x=>x.id===id))}));setPreviewDraft(true);}}/>
      <button style={buttonStyle} disabled={!dirty} type="submit">Regenerate part</button>
      {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);}}>Discard edits</button></>}
     </form>
