@@ -1,6 +1,6 @@
 import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 export type MeshFinding={code:string;level:"blocker"|"review";message:string};
-export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
+export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;degenerateTriangles?:number;nonManifoldVertices?:number;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
 export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  if(!Number.isFinite(unitScale)||unitScale<=0)throw Error("Invalid STL unit scale");
  const geo=new STLLoader().parse(data),pos=geo.getAttribute("position");
@@ -9,7 +9,8 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  const find=(a:number):number=>parent[a]===a?a:(parent[a]=find(parent[a]));
  const unite=(a:number,b:number)=>{a=find(a);b=find(b);if(a!==b){if(rank[a]<rank[b])[a,b]=[b,a];parent[b]=a;if(rank[a]===rank[b])rank[a]++;}};
  const key=(x:number,y:number,z:number)=>[x,y,z].map(v=>Math.round(v*unitScale*1e5)).join(",");
- let min=Infinity,surfaceArea=0,signedVolume=0;
+ const links=new Map<number,Array<[number,number]>>();
+ let min=Infinity,surfaceArea=0,signedVolume=0,degenerateTriangles=0;
  for(let i=0;i<pos.count;i+=3){
   const ids:number[]=[];const p:Array<[number,number,number]>=[];
   for(let j=0;j<3;j++){const x=pos.getX(i+j),y=pos.getY(i+j),z=pos.getZ(i+j);if(![x,y,z].every(Number.isFinite))throw Error("STL contains nonfinite coordinates");const k=key(x,y,z);let n=keys.get(k);if(n===undefined){n=parent.length;keys.set(k,n);parent.push(n);rank.push(0);}ids.push(n);p.push([x*unitScale,y*unitScale,z*unitScale]);}
@@ -17,7 +18,10 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
   const u=[b0[0]-a0[0],b0[1]-a0[1],b0[2]-a0[2]];
   const v=[c0[0]-a0[0],c0[1]-a0[1],c0[2]-a0[2]];
   const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
-  surfaceArea+=Math.hypot(...cross)/2;
+  const area=Math.hypot(...cross)/2;
+  if(new Set(ids).size!==3||!Number.isFinite(area)||area<=1e-12)degenerateTriangles++;
+  for(let j=0;j<3;j++){const link=links.get(ids[j])??[];link.push([ids[(j+1)%3],ids[(j+2)%3]]);links.set(ids[j],link);}
+  surfaceArea+=area;
   signedVolume+=(
    a0[0]*(b0[1]*c0[2]-b0[2]*c0[1])+
    a0[1]*(b0[2]*c0[0]-b0[0]*c0[2])+
@@ -27,7 +31,24 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  }
  const components=new Set(parent.map((_,i)=>find(i))).size;
  let open=0,nonManifold=0;for(const e of edges.values()){if(e.count===1)open++;if(e.count!==2||e.balance!==0)nonManifold++;}
+ let nonManifoldVertices=0;
+ // In a closed manifold, each vertex link must be a single cycle.
+ // Two otherwise closed shells touching at one vertex form two cycles.
+ if(open===0&&nonManifold===0){
+  for(const link of links.values()){
+   const adj=new Map<number,number[]>();
+   for(const [a,b] of link){const aa=adj.get(a)??[];aa.push(b);adj.set(a,aa);const bb=adj.get(b)??[];bb.push(a);adj.set(b,bb);}
+   if([...adj.values()].some(v=>v.length!==2)){nonManifoldVertices++;continue;}
+   const first=adj.keys().next().value as number|undefined;
+   if(first===undefined)continue;
+   const seen=new Set<number>(),stack=[first];
+   while(stack.length){const n=stack.pop()!;if(seen.has(n))continue;seen.add(n);for(const k of adj.get(n)??[])if(!seen.has(k))stack.push(k);}
+   if(seen.size!==adj.size)nonManifoldVertices++;
+  }
+ }
  const findings:MeshFinding[]=[];
+ if(degenerateTriangles)findings.push({code:"DEGENERATE_TRIANGLES",level:"blocker",message:`${degenerateTriangles} zero-area or collapsed triangles detected. Repair the STL before numerical analysis.`});
+ if(nonManifoldVertices)findings.push({code:"VERTEX_TOPOLOGY",level:"blocker",message:`${nonManifoldVertices} vertices lack a single closed manifold neighborhood. Repair point-contact or pinched geometry.`});
  if(open)findings.push({code:"OPEN_SURFACE",level:"blocker",message:`${open} boundary edges detected; watertight voxel thermal/structural analysis may fail. Repair the STL.`});
  if(nonManifold)findings.push({code:"TOPOLOGY",level:"blocker",message:`${nonManifold} edges do not form consistently oriented two-face manifold pairs. Physical solver results must be withheld if meshing fails.`});
  if(components>1)findings.push({code:"DISCONNECTED",level:"review",message:`${components} disconnected shells identified. Confirm separate bodies are intentional and structurally connected.`});
@@ -35,10 +56,10 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  // Signed tetrahedra provide an orientation-independent physical solid volume
  // only for a single closed, consistently oriented shell. An arbitrary STL
  // assembly or open/nonmanifold mesh must NOT be assigned a reliable solid volume.
- const closed=open===0&&nonManifold===0&&components===1;
+ const closed=open===0&&nonManifold===0&&components===1&&degenerateTriangles===0&&nonManifoldVertices===0;
  const volume=closed&&Number.isFinite(signedVolume)&&Math.abs(signedVolume)>1e-12?
   Math.abs(signedVolume):null;
  return {triangles:pos.count/3,openEdges:open,nonManifoldEdges:nonManifold,
-  disconnectedShells:components,smallestEdgeMm:Number.isFinite(min)?min:0,
+  disconnectedShells:components,degenerateTriangles,nonManifoldVertices,smallestEdgeMm:Number.isFinite(min)?min:0,
   surfaceAreaMm2:Number.isFinite(surfaceArea)?surfaceArea:undefined,solidVolumeMm3:volume,findings};
 }
