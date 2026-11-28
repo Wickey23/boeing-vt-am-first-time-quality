@@ -2,6 +2,7 @@
 import {useState} from "react";
 import CadPreflightComparison from "./CadPreflightComparison";
 import CadServiceComparison from "./CadServiceComparison";
+import CadThermoelasticComparison from "./CadThermoelasticComparison";
 import type {CadPart} from "@/lib/native-cad-part";
 import {compareCadRevisions,cadRevisionEvidence} from "@/lib/cad-revision-evidence";
 type Comparison=Awaited<ReturnType<typeof compareCadRevisions>>;
@@ -43,5 +44,6 @@ export default function CadRevisionComparison({history,index,onLoadDraft}:{histo
   </div>}
   <CadPreflightComparison key={selected+":"+index} baseline={history[selected]} candidate={history[index]} baselineIndex={selected} candidateIndex={index} onLoadDraft={onLoadDraft}/>
   <CadServiceComparison key={"service:"+selected+":"+index} baseline={history[selected]} candidate={history[index]} baselineIndex={selected} candidateIndex={index}/>
+  <CadThermoelasticComparison key={"thermoelastic:"+selected+":"+index} baseline={history[selected]} candidate={history[index]} baselineIndex={selected} candidateIndex={index}/>
  </section>;
 }
