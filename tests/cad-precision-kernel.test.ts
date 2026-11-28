@@ -29,3 +29,16 @@ test("Replicad structural adapter delegates volume measurement and releases shap
  const result=buildPrecisionStep(DEFAULT_CAD_PART,replicadKernel(api));
  assert.equal(result.volumeMm3,9600);assert.equal(released,1);assert.equal(shapeReleased,1);
 });
+
+test("precision Boolean aliases fail closed and all acquired handles are released",()=>{
+ let next=0;const disposed:number[]=[];
+ const kernel:PrecisionKernel<number>={create:()=>++next,cut:body=>body,fuse:body=>body,volume:()=>9600,step:()=>new Blob(["mock"]),dispose:id=>{disposed.push(id);}};
+ assert.throws(()=>buildPrecisionStep(part,kernel),/previously owned handle/);
+ assert.deepEqual(disposed,[2,1]);
+});
+test("cleanup failure still attempts disposal of all remaining handles",()=>{
+ let next=0;const disposed:number[]=[];
+ const kernel:PrecisionKernel<number>={create:()=>++next,cut:()=>++next,fuse:()=>++next,volume:()=>precisionPlan(part).nominalVolumeMm3,step:()=>new Blob(["mock"]),dispose:id=>{disposed.push(id);if(id===7)throw Error("mock disposal fault");}};
+ assert.throws(()=>buildPrecisionStep(part,kernel),/cleanup failed/);
+ assert.deepEqual(disposed,[7,6,5,4,3,2,1]);
+});
