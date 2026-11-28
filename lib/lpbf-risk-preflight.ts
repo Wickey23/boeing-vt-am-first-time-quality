@@ -148,6 +148,8 @@ export function screenLpbfPreflight(data:ArrayBuffer,scale:number,
    audit.openEdges+" open edges and "+audit.nonManifoldEdges+" non-manifold/inconsistently oriented edges detected.",
    "Measured edge incidences from the supplied STL; this can invalidate watertight slicing.",
    "Repair, re-export and re-upload the mesh. Re-run the topology audit.");
+ for(const finding of audit.findings.filter(f=>f.code==="DEGENERATE_TRIANGLES"||f.code==="VERTEX_TOPOLOGY"))
+  add(finding.code,"blocker","Repair invalid STL geometry",finding.message,"Shared STL facet and vertex-neighborhood audit.","Repair and re-export the geometry before solid-mesh analysis.");
  if(audit.disconnectedShells>1)
   add("MULTI_SHELL","attention","Review disconnected mesh shells",
    audit.disconnectedShells+" disconnected mesh shells are present.",
