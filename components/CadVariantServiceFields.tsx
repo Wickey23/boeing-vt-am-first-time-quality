@@ -1,5 +1,6 @@
 "use client";
 import {DEFAULT_SERVICE_SETUP,END_FACES,type EndFace} from "@/lib/service-load";
+import {DEFAULT_MESH_SENSITIVITY,type MeshSensitivityLimits} from "@/lib/cad-mesh-sensitivity";
 import type {VariantServiceConstraints,ServiceLimits} from "@/lib/cad-variant-service-constraints";
 export function defaultVariantConstraints():VariantServiceConstraints{return {inputs:{structural:{...DEFAULT_SERVICE_SETUP,resolution:6},thermal:{conductivityWmK:6.7,baseTemperatureC:20,topFluxWm2:1000,resolution:6}},limits:{}};}
 export default function CadVariantServiceFields({value,onChange,disabled}:{value:VariantServiceConstraints;onChange:(next:VariantServiceConstraints)=>void;disabled:boolean}){
@@ -14,5 +15,10 @@ export default function CadVariantServiceFields({value,onChange,disabled}:{value
   {tf.map(([k,label])=><label key={k}>{label}<input type="number" step="any" style={{width:"100%"}} value={t[k]} onChange={e=>onChange({...value,inputs:{...inputs,thermal:{...t,[k]:Number(e.target.value)}}})}/></label>)}
   <small>Enter at least one limit. Leave other limits blank to keep them unassessed.</small>
   {lf.map(([k,label])=><label key={k}>{label}<input type="number" step="any" style={{width:"100%"}} value={limits[k]??""} placeholder="Not assessed" onChange={e=>onChange({...value,limits:{...limits,[k]:e.target.value===""?undefined:Number(e.target.value)}})}/></label>)}
+  <label><input type="checkbox" checked={!!value.meshSensitivity} onChange={e=>onChange({...value,meshSensitivity:e.target.checked?{...DEFAULT_MESH_SENSITIVITY}:undefined})}/> Require two-resolution sensitivity check</label>
+  {value.meshSensitivity&&<>
+   <small>Preliminary tolerances, not qualified convergence criteria. Choose structural resolution below 12 and thermal below 24. Service limits must be satisfied on both meshes.</small>
+   {([["stressPercent","Maximum stress change (%)"],["displacementPercent","Maximum displacement change (%)"],["temperatureRisePercent","Maximum temperature-rise change (%)"],["temperatureAbsoluteC","Absolute temperature allowance (°C)"]] as [keyof MeshSensitivityLimits,string][]).map(([k,label])=><label key={k}>{label}<input type="number" step="any" style={{width:"100%"}} value={value.meshSensitivity![k]} onChange={e=>onChange({...value,meshSensitivity:{...value.meshSensitivity!,[k]:Number(e.target.value)}})}/></label>)}
+  </>}
  </fieldset>;
 }
