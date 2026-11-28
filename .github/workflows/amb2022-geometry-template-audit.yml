@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/audit-amb2022-geometry-template.py'
+      - 'scripts/reconcile-amb2022-geometry-template.py'
+      - 'scripts/audit-amb2022-residual-strain.py'
       - '.github/workflows/amb2022-geometry-template-audit.yml'
   workflow_dispatch:
 permissions:
@@ -18,6 +20,10 @@ jobs:
           python-version: '3.12'
       - name: Discover and acquire benchmark geometry and template
         run: python scripts/audit-amb2022-geometry-template.py
+      - name: Acquire pinned residual strain measurements
+        run: python scripts/audit-amb2022-residual-strain.py
+      - name: Inspect CAD and exact template coordinate correspondence
+        run: python scripts/reconcile-amb2022-geometry-template.py
       - name: Preserve source evidence
         if: always()
         uses: actions/upload-artifact@v4
