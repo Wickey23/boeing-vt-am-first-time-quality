@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {localCadProposal,validateCadProposal,type CadProposal} from "@/lib/cad-proposal";
-import type {CadPart} from "@/lib/native-cad-part";
+import {cadPartMetrics,type CadPart} from "@/lib/native-cad-part";
 export default function CadAssistant({current,onDraft}:{current:CadPart;onDraft:(part:CadPart)=>void}){
  const [prompt,setPrompt]=useState(""),[proposal,setProposal]=useState<CadProposal|null>(null);
  const [enabled,setEnabled]=useState(false),[external,setExternal]=useState(false),[approved,setApproved]=useState(false),[token,setToken]=useState("");
@@ -9,6 +9,8 @@ export default function CadAssistant({current,onDraft}:{current:CadPart;onDraft:
  useEffect(()=>{let alive=true;fetch("/api/cad-assistant",{cache:"no-store"}).then(r=>r.json()).then(x=>{if(alive)setEnabled(x.enabled===true);}).catch(()=>{});return()=>{alive=false;};},[]);
  const base=JSON.stringify(current);
  const [proposalBase,setProposalBase]=useState("");
+ let comparison:{before:number;after:number}|null=null;
+ if(proposal?.part&&proposalBase===base){try{comparison={before:cadPartMetrics(current).volumeMm3,after:cadPartMetrics(proposal.part).volumeMm3};}catch{}}
  async function propose(){
   if(busy||!prompt.trim())return;
   setBusy(true);setProposal(null);setError("");
@@ -42,7 +44,7 @@ export default function CadAssistant({current,onDraft}:{current:CadPart;onDraft:
     <dt>Profile</dt><dd>{proposal.part.profile}</dd>
     <dt>Dimensions</dt><dd>{proposal.part.profile==="circle"?"Ø "+proposal.part.diameterMm:proposal.part.widthMm+" × "+proposal.part.lengthMm} mm</dd>
     <dt>Extrusion</dt><dd>{proposal.part.depthMm} mm</dd><dt>Centered through-hole</dt><dd>{proposal.part.holeDiameterMm||"None"} {proposal.part.holeDiameterMm?"mm":""}</dd>
-   </dl><button type="button" disabled={proposalBase!==base} onClick={()=>{if(proposal.part&&proposalBase===base){onDraft(proposal.part);setProposal(null);}}}>Load proposal into editable draft</button>
+   </dl>{comparison&&<div style={{fontSize:12,border:"1px solid #aebdca",padding:8}}><strong>Nominal solid volume</strong><p>{comparison.before.toFixed(2)} → {comparison.after.toFixed(2)} mm³</p><p>Change: {((comparison.after/comparison.before-1)*100).toFixed(1)}%</p><small>Analytical sketch volume only, not manufacturing cost, print time or strength.</small></div>}<button type="button" disabled={proposalBase!==base} onClick={()=>{if(proposal.part&&proposalBase===base){onDraft(proposal.part);setProposal(null);}}}>Load proposal into editable draft</button>
    {proposalBase!==base&&<small>Part changed. Request a new proposal.</small>}</>}
   </div>}
  </section>;
