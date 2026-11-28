@@ -8,6 +8,9 @@ import "./chat-shell.css";
 import "./orientai-unified.css";
 import "./cad-application-shell.css";
 import EngineeringBuildTicker from "./EngineeringBuildTicker";
+import WorkbenchTour from "./WorkbenchTour";
+import {createOrientaiBenchmarkStl} from "@/lib/orientai-benchmark-parts";
+import type {TourStep} from "@/lib/workbench-tour";
 
 /** The chat-first shell is intentionally isolated from the legacy engineering dashboard.
  * Older research routes retain their current shell until their workflows are migrated. */
@@ -43,6 +46,17 @@ export default function ChatAppShell({children,title="ORIENTAI"}:{children:React
   if(professional)window.dispatchEvent(new CustomEvent("orientai-open-stage",{detail:stage}));
   else router.push("/copilot/workbench?stage="+stage);
  };
+ const exploreTour=(step:TourStep)=>{
+  if(step.stage)openStudyStage(step.stage);
+  else if(step.href){setMobileOpen(false);router.push(step.href);}
+ };
+ const practiceTour=()=>{
+  if(!analysis.ready||analysis.file)return;
+  const file=new File([createOrientaiBenchmarkStl("calibration-cube")],"calibration-cube.stl",{type:"model/stl"});
+  analysis.startUploadedProject();analysis.update("unitScale",1);analysis.upload(file);analysis.setProjectName("Practice cube");
+  setMobileOpen(false);router.push("/copilot/workbench");
+ };
+ const tour=<WorkbenchTour onExplore={exploreTour} onPractice={practiceTour} practiceAvailable={analysis.ready&&!analysis.file}/>;
  const nav=(href:string,label:string,Icon:typeof MessageSquare)=>(
   <Link href={href} onClick={()=>setMobileOpen(false)} aria-label={label}
    className={"oaNavItem"+(path===href?" oaNavActive":"")}
@@ -117,6 +131,7 @@ export default function ChatAppShell({children,title="ORIENTAI"}:{children:React
      <div><strong>ORIENTAI</strong><span>· Engineering Study</span></div>
     </div>
     <div className="psTopbarActions">
+     {tour}
      <span className="psSaveState" role="status"><Cloud size={16}/>{!analysis.ready?"Loading study…":analysis.storageError?"Local save issue":analysis.saving?"Saving locally…":"Saved locally"}</span>
      <button type="button" className="psProcessLink" aria-label="Open Metal AM process settings" title="Open process parameters in Engineering Context" onClick={()=>window.dispatchEvent(new CustomEvent("orientai-open-stage",{detail:"context"}))}><Layers size={17}/> Metal AM <ChevronDown size={15}/></button>
     </div>
@@ -128,7 +143,7 @@ export default function ChatAppShell({children,title="ORIENTAI"}:{children:React
      <button type="button" className="oaTopNew oaIconButton" onClick={newStudy} aria-label="New study" title="New study"><SquarePen size={19}/></button>
      <div className="oaModelName">{title==="ORIENTAI"?"ORIENTAI":title}<span className="oaModelSuffix"> · Engineering AI</span></div>
     </div>
-    <span className="oaResearchLabel">Research prototype</span>
+    <div className="oaTourTopActions">{tour}<span className="oaResearchLabel">Research prototype</span></div>
    </header>}
    <main className="oaMain" id="main-content">{children}</main>
    <div className="oaBottomDisclaimer">ORIENTAI supports engineering review. Results do not certify a part or guarantee first-time quality.</div>

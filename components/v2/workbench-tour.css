@@ -1,0 +1,40 @@
+.oaTourTrigger{display:inline-flex;align-items:center;gap:6px;min-height:32px;border:1px solid #8da4b7;border-radius:5px;padding:5px 9px;background:#e6eff7;color:#254a68;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}
+.oaTourNew{width:7px;height:7px;background:#245f9b;border-radius:50%}
+.oaTourDialog{box-sizing:border-box;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #b0becb;border-radius:12px;background:#fff;color:#253746;box-shadow:0 20px 80px #172b4255;overflow:auto}
+.oaTourDialog::backdrop{background:#182c405c}
+.oaTourTop,.oaTourFooter{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#edf2f6;border-bottom:1px solid #cbd5df}
+.oaTourTop span{font-size:12px;font-weight:700;letter-spacing:.04em}
+.oaTourTop button,.oaTourFooter button,.oaTourPractice button,.oaTourExplore{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;border:1px solid #aabac8;border-radius:5px;background:white;color:#244760;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.oaTourBody{padding:18px 22px;display:grid;gap:10px;font-size:14px;line-height:1.5}
+.oaTourBody :is(p,h2,h3,ol){margin:0}
+.oaTourBody h2{font-size:23px;line-height:1.2}
+.oaTourBody h3{font-size:14px;margin-top:6px}
+.oaTourBody ol{padding-left:21px;display:grid;gap:7px}
+.oaTourWhere{font-size:12px;font-weight:650;color:#526d83}
+.oaTourProgress{display:flex;align-items:center;gap:12px;font-size:12px;color:#526d83}
+.oaTourProgress progress{flex:1;min-width:0;accent-color:#245f9b}
+.oaTourChapter{display:grid;gap:4px;font-size:12px;color:#526d83}
+.oaTourChapter select{max-width:100%;padding:7px;border:1px solid #aabac8;border-radius:5px;background:#fff;color:#253746}
+.oaTourLimit{border-left:3px solid #a8b7c4;padding:10px 12px;background:#f1f4f7;font-size:13px}
+.oaTourPractice{display:grid;gap:5px;justify-items:start}
+.oaTourPractice small{color:#526d83}
+.oaTourExplore{justify-self:start}
+.oaTourFooter{border-bottom:0;border-top:1px solid #cbd5df;flex-wrap:wrap}
+.oaTourFooter>div{display:flex;gap:7px;flex-wrap:wrap}
+.oaTourFooter .oaTourPrimary{background:#245f9b;color:white;border-color:#245f9b}
+.oaTourDialog button:disabled{opacity:.5;cursor:not-allowed}
+.oaTourDialog :is(button,select):focus-visible,.oaTourTrigger:focus-visible{outline:2px solid #245f9b;outline-offset:2px}
+@media(max-width:580px){.oaTourTrigger{padding:5px 7px;font-size:11px}.oaTourTrigger span:not(.oaTourNew){max-width:84px;overflow:hidden;text-overflow:ellipsis}.oaTourBody{padding:15px}.oaTourTop,.oaTourFooter{padding:10px 12px}.oaTourDialog{max-height:calc(100dvh - 16px)}}
+
+.oaTourTopActions{display:flex;align-items:center;gap:10px;min-width:0}
+@media(max-width:580px){.oaTourTrigger span:not(.oaTourNew){display:none}.oaTourTrigger{min-width:34px;justify-content:center}.oaTourTopActions .oaResearchLabel{display:none}}
+
+.oaTourHighlight{outline:3px solid #2678bc!important;outline-offset:2px!important;box-shadow:0 0 0 5px #2678bc33!important}
+.oaTourCoach{position:fixed;z-index:100;bottom:48px;left:16px;width:min(330px,calc(100vw - 32px));max-height:42dvh;overflow:auto;box-sizing:border-box;padding:12px;background:#fff;color:#253746;border:1px solid #94adbf;border-radius:8px;box-shadow:0 5px 24px #243d5355;font-size:13px;line-height:1.4}
+.oaTourCoach header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.oaTourCoach p{margin:8px 0}
+.oaTourCoachState{font-size:12px;color:#526d83}
+.oaTourCoachButtons{display:flex;flex-wrap:wrap;gap:5px}
+.oaTourCoach button{border:1px solid #aabac8;background:#f2f6fa;color:#244760;border-radius:4px;padding:6px 8px;cursor:pointer;font:inherit}
+.oaTourCoach button:disabled{opacity:.5;cursor:not-allowed}
+.oaTourCoach button:focus-visible{outline:2px solid #245f9b;outline-offset:2px}
