@@ -12,14 +12,14 @@ export interface ReplicadBody {
 export interface ReplicadApi {
  makeBox(min:Point3,max:Point3):ReplicadBody;
  makeCylinder(radius:number,height:number,origin:Point3,direction:Point3):ReplicadBody;
- measureShapeVolumeProperties(body:ReplicadBody):{volume:number;delete():void};
+ measureVolume(body:ReplicadBody):number;
 }
 export function replicadKernel(api:ReplicadApi):PrecisionKernel<ReplicadBody>{
  return {
   create:p=>p.kind==="box"?api.makeBox(p.min,p.max):api.makeCylinder(p.radiusMm,p.heightMm,p.origin,[0,0,1]),
   cut:(body,tool)=>body.cut(tool),
   fuse:(body,tool)=>body.fuse(tool),
-  volume:body=>{const properties=api.measureShapeVolumeProperties(body);try{return properties.volume;}finally{properties.delete();}},
+  volume:body=>api.measureVolume(body),
   step:body=>body.blobSTEP(),
   dispose:body=>body.delete()
  };
