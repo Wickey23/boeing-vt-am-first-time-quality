@@ -92,7 +92,7 @@ export default function NativePartStudio(){
  const buttonStyle={padding:"7px 12px",border:"1px solid #aebdca",borderRadius:4,background:"#f4f7fa",color:"#29475d"};
  return <main style={{minHeight:"100dvh",background:"#e6edf3",color:"#29475d",display:"flex",flexDirection:"column"}}>
   <header style={{background:"#233b50",color:"white",padding:"12px 18px",display:"flex",gap:16,alignItems:"center",flexWrap:"wrap"}}>
-   <strong>ORIENTAI · Part Studio</strong><Link href="/copilot/workbench" style={{color:"#e1ecf6"}}>Engineering workspace</Link><span>{current.name}</span>
+   <strong>ORIENTAI · Part Studio</strong><Link href="/copilot/workbench" style={{color:"#e1ecf6"}}>Engineering workspace</Link><Link href="/cad/assembly" style={{color:"#e1ecf6"}}>Assembly Studio</Link><span>{current.name}</span>
   </header>
   <nav aria-label="Part Studio commands" style={{display:"flex",flexWrap:"wrap",gap:6,padding:8,borderBottom:"1px solid #aebdca"}}>
    <button style={buttonStyle} type="button" disabled={draft.profile==="revolve"||draft.profile==="loft"||draft.profile==="sweep"} aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
@@ -103,6 +103,7 @@ export default function NativePartStudio(){
    <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json")}>Export editable part</button>
    <button style={buttonStyle} onClick={()=>importInput.current?.click()}>Open editable part</button>
    <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
+   <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{try{sessionStorage.setItem("orientai-assembly-handoff-v1",JSON.stringify(current));router.push("/cad/assembly");}catch(e){setError(e instanceof Error?e.message:"Assembly handoff failed.");}}}>Insert revision into assembly</button>
    <button style={buttonStyle} disabled={dirty||!a.ready||meshResult?.part!==current} onClick={analyze}>Analyze current revision</button>
   </nav>
   <div style={{display:"flex",flexWrap:"wrap",flex:1,gap:1}}>
