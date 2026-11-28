@@ -1,0 +1,49 @@
+"use client";
+import {useEffect,useState} from "react";
+import {localCadProposal,validateCadProposal,type CadProposal} from "@/lib/cad-proposal";
+import type {CadPart} from "@/lib/native-cad-part";
+export default function CadAssistant({current,onDraft}:{current:CadPart;onDraft:(part:CadPart)=>void}){
+ const [prompt,setPrompt]=useState(""),[proposal,setProposal]=useState<CadProposal|null>(null);
+ const [enabled,setEnabled]=useState(false),[external,setExternal]=useState(false),[approved,setApproved]=useState(false),[token,setToken]=useState("");
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ useEffect(()=>{let alive=true;fetch("/api/cad-assistant",{cache:"no-store"}).then(r=>r.json()).then(x=>{if(alive)setEnabled(x.enabled===true);}).catch(()=>{});return()=>{alive=false;};},[]);
+ const base=JSON.stringify(current);
+ const [proposalBase,setProposalBase]=useState("");
+ async function propose(){
+  if(busy||!prompt.trim())return;
+  setBusy(true);setProposal(null);setError("");
+  try{
+   let result:CadProposal;
+   if(external){
+    if(!enabled||!approved||!token.trim())throw Error("Approve sharing and enter the configured CAD access token.");
+    const res=await fetch("/api/cad-assistant",{method:"POST",headers:{"Content-Type":"application/json","x-cad-access-token":token},body:JSON.stringify({prompt,current,approved:true})});
+    const data=await res.json();if(!res.ok)throw Error(data.error??"OpenAI proposal failed.");
+    result=validateCadProposal(data);
+   }else result=localCadProposal(prompt,current);
+   setProposal(result);setProposalBase(base);
+  }catch(e){setError(e instanceof Error?e.message:"Unable to propose a part.");}
+  finally{setBusy(false);}
+ }
+ return <section aria-label="CAD design assistant" style={{borderTop:"1px solid #aebdca",marginTop:20,paddingTop:12,display:"grid",gap:8}}>
+  <h3 style={{margin:0,fontSize:16}}>CAD design assistant</h3>
+  <p style={{fontSize:12,margin:0}}>Describe a new part or edit. Review the proposed dimensions before regenerating geometry.</p>
+  <textarea aria-label="Describe your CAD design" rows={4} maxLength={1500} value={prompt} disabled={busy} onChange={e=>{setPrompt(e.target.value);setProposal(null);}} placeholder="Make a plate 40 x 30 x 8 mm with a 5 mm centered hole"/>
+  <label><input type="checkbox" checked={external} disabled={!enabled||busy} onChange={e=>{setExternal(e.target.checked);setProposal(null);setApproved(false);}}/> Use OpenAI model</label>
+  {!enabled&&<small>OpenAI connection not configured. Local dimension commands are available.</small>}
+  {external&&<>
+   <label>CAD access token<input aria-label="CAD access token" type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></label>
+   <label><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/> I approve sending this description and current editable dimensions to OpenAI. No STL or documents are included. Do not enter proprietary or restricted information.</label>
+  </>}
+  <button type="button" disabled={busy||!prompt.trim()||(external&&(!approved||!token.trim()))} onClick={()=>void propose()}>{busy?"Generating proposal…":"Propose CAD design"}</button>
+  {error&&<p role="alert">{error}</p>}
+  {proposal&&<div role="status">
+   <p>{proposal.message}</p>
+   {proposal.part&&<><dl style={{fontSize:12}}>
+    <dt>Profile</dt><dd>{proposal.part.profile}</dd>
+    <dt>Dimensions</dt><dd>{proposal.part.profile==="circle"?"Ø "+proposal.part.diameterMm:proposal.part.widthMm+" × "+proposal.part.lengthMm} mm</dd>
+    <dt>Extrusion</dt><dd>{proposal.part.depthMm} mm</dd><dt>Centered through-hole</dt><dd>{proposal.part.holeDiameterMm||"None"} {proposal.part.holeDiameterMm?"mm":""}</dd>
+   </dl><button type="button" disabled={proposalBase!==base} onClick={()=>{if(proposal.part&&proposalBase===base){onDraft(proposal.part);setProposal(null);}}}>Load proposal into editable draft</button>
+   {proposalBase!==base&&<small>Part changed. Request a new proposal.</small>}</>}
+  </div>}
+ </section>;
+}
