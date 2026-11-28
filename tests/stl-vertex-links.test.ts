@@ -1,0 +1,10 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {countInvalidVertexLinks} from "../lib/stl-vertex-links";
+type Link=Array<[number,number]>;
+const triangle:Link=[[1,2],[2,3],[3,1]];
+test("single closed cycle",()=>assert.equal(countInvalidVertexLinks([triangle]),0));
+test("two disjoint cycles at a shared center vertex",()=>assert.equal(countInvalidVertexLinks([[...triangle,[4,5],[5,6],[6,4]]]),1));
+test("open path",()=>assert.equal(countInvalidVertexLinks([[[1,2],[2,3]]]),1));
+test("branched link",()=>assert.equal(countInvalidVertexLinks([[...triangle,[2,4]]]),1));
+test("multiple vertex neighborhoods",()=>assert.equal(countInvalidVertexLinks([triangle,[[1,2]],[[5,6],[6,7],[7,5]]]),1));
