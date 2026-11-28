@@ -4,7 +4,8 @@ export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number
 export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  if(!Number.isFinite(unitScale)||unitScale<=0)throw Error("Invalid STL unit scale");
  const geo=new STLLoader().parse(data),pos=geo.getAttribute("position");
- if(!pos||pos.count%3!==0)throw Error("Invalid STL triangles");
+ if(!pos||pos.count===0||pos.count%3!==0){geo.dispose();throw Error("Invalid or empty STL triangles");}
+ try{
  const parent:number[]=[],rank:number[]=[],keys=new Map<string,number>(),edges=new Map<string,{count:number;balance:number}>();
  const find=(a:number):number=>parent[a]===a?a:(parent[a]=find(parent[a]));
  const unite=(a:number,b:number)=>{a=find(a);b=find(b);if(a!==b){if(rank[a]<rank[b])[a,b]=[b,a];parent[b]=a;if(rank[a]===rank[b])rank[a]++;}};
@@ -62,4 +63,11 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  return {triangles:pos.count/3,openEdges:open,nonManifoldEdges:nonManifold,
   disconnectedShells:components,degenerateTriangles,nonManifoldVertices,smallestEdgeMm:Number.isFinite(min)?min:0,
   surfaceAreaMm2:Number.isFinite(surfaceArea)?surfaceArea:undefined,solidVolumeMm3:volume,findings};
+ }finally{geo.dispose();}
+}
+/** Shared solver gate; separate closed shells remain subject to solver connectivity checks. */
+export function assertMeshTopology(audit:MeshAudit){
+ if(audit.triangles<4)throw Error("Insufficient STL triangles for solid meshing.");
+ const blockers=audit.findings.filter(f=>f.level==="blocker");
+ if(blockers.length)throw Error("Thermal/structural meshing requires a closed, consistently oriented manifold STL. "+blockers.map(f=>f.message).join(" "));
 }
