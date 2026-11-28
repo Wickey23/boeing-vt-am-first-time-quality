@@ -92,7 +92,7 @@ export default function NativePartStudio(){
     <strong>Feature tree</strong><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><p>Sketch 1 · {draft.profile}</p><p>{draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</p>{draft.holeDiameterMm>0&&<div>Centered hole · Ø {draft.holeDiameterMm} mm <small>{featureStates.center}</small> {featureToggle("center")}</div>}
     {(draft.holes??[]).map((h,i)=><div key={h.id}>Hole {i+1} · Ø {h.diameterMm} mm <small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
     {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
-    {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
+    {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
