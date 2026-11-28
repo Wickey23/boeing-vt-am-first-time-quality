@@ -30,6 +30,7 @@ export default function CadSketchEditor({part,onChange}:{part:CadPart;onChange:(
    <path d="M10 150H290 M150 10V290" stroke="#91a6b9" strokeDasharray="4 3"/>
    {valid(width)&&valid(length)&&(part.profile==="rectangle"?<rect x={150-width*scale/2} y={150-length*scale/2} width={width*scale} height={length*scale} fill="#91badb" fillOpacity=".24" stroke="#285d86"/>:<circle cx="150" cy="150" r={width*scale/2} fill="#91badb" fillOpacity=".24" stroke="#285d86"/>)}
    {valid(part.holeDiameterMm)&&<circle cx="150" cy="150" r={part.holeDiameterMm*scale/2} fill="#fff" stroke="#285d86"/>}
+   {(part.holes??[]).filter(h=>valid(h.diameterMm)&&Number.isFinite(h.xMm)&&Number.isFinite(h.yMm)).map(h=><circle key={h.id} cx={150+h.xMm*scale} cy={150-h.yMm*scale} r={h.diameterMm*scale/2} fill="#fff" stroke="#285d86"/>)}
    {preview&&(tool==="rectangle"?<rect x={150-preview.w/2} y={150-preview.h/2} width={preview.w} height={preview.h} fill="none" stroke="#e59a32" strokeDasharray="4 3"/>:<circle cx="150" cy="150" r={preview.r} fill="none" stroke="#e59a32" strokeDasharray="4 3"/>)}
    <circle cx="150" cy="150" r="2.5" fill="#345879"/><text x="284" y="145" fontSize="9">X</text><text x="155" y="17" fontSize="9">Y</text>
    <text x="10" y="298" fontSize="8">{-half} mm</text><text x="290" y="298" textAnchor="end" fontSize="8">{half} mm</text>
