@@ -14,7 +14,7 @@ export type PreflightFinding={
  code:string;severity:PreflightSeverity;title:string;observation:string;
  evidence:string;nextAction:string;triangleIds:number[];
 };
-export type BuildSectionSample={heightMm:number;areaMm2:number;contourLengthMm:number};
+export type BuildSectionSample={heightMm:number;thicknessMm:number;areaMm2:number;contourLengthMm:number};
 export type LpbfPreflight={
  version:typeof LPBF_PREFLIGHT_VERSION;sourceSha256:string;unitScaleToMm:number;
  rotationDeg:Axis3;assumedEnvelopeMm:Axis3;overhangThresholdDeg:number;
@@ -22,7 +22,7 @@ export type LpbfPreflight={
   elevatedDownFacingAreaMm2:number;elevatedDownFacingFraction:number;
   downFacingTriangleCount:number;bedContactAreaProxyMm2:number;
   elevatedSupportProxyMm3:number;lowestVertexOffsetMm:number};
- sections?:{spacingMm:number;samples:BuildSectionSample[];method:"midpoint-plane-intersection"};
+ sections?:{spacingMm:number;samples:BuildSectionSample[];method:"midpoint-plane-intersection";mode:"sampled"|"configured-layer";requestedLayerHeightMm?:number;fallbackReason?:string};
  audit:MeshAudit;findings:PreflightFinding[];
 };
 const finite=(n:number,lo:number,hi:number)=>Number.isFinite(n)&&n>=lo&&n<=hi;
@@ -31,11 +31,30 @@ const fmt=(n:number)=>n.toFixed(n<10?3:1);
  * Only a single closed, consistently oriented shell is eligible. These are
  * bounded, evenly spaced sample planes, not manufacturing layer toolpaths.
  */
-function sampleBuildSections(vertices:Vector3[],bottom:Vector3,top:Vector3,audit:MeshAudit):LpbfPreflight["sections"]{
+function sampleBuildSections(vertices:Vector3[],bottom:Vector3,top:Vector3,audit:MeshAudit,layerHeightMm?:number):LpbfPreflight["sections"]{
  const height=top.z-bottom.z;
  if(audit.openEdges||audit.nonManifoldEdges||audit.disconnectedShells!==1||
     !audit.solidVolumeMm3||!Number.isFinite(height)||height<=1e-9)return undefined;
- const count=64,spacingMm=height/count;
+ const maxPlanes=2048,maxWork=3000000;
+ let count=Math.min(64,Math.max(1,Math.floor(maxWork/(vertices.length/3)))),spacingMm=height/count;
+ let mode:"sampled"|"configured-layer"="sampled",fallbackReason:string|undefined;
+ if(layerHeightMm!==undefined){
+  const requestedCount=Math.max(1,Math.ceil(height/layerHeightMm-1e-10));
+  if(requestedCount>maxPlanes)fallbackReason="Requested layer count exceeds the "+maxPlanes+"-plane browser limit.";
+  else{
+   let work=0;
+   for(let i=0;i<vertices.length;i+=3){
+    const lo=Math.min(vertices[i].z,vertices[i+1].z,vertices[i+2].z)-bottom.z;
+    const hi=Math.max(vertices[i].z,vertices[i+1].z,vertices[i+2].z)-bottom.z;
+    if(hi>lo)work+=Math.max(0,Math.min(requestedCount-1,Math.floor(hi/layerHeightMm))-Math.max(0,Math.floor(lo/layerHeightMm))+1);
+    if(work>maxWork)break;
+   }
+   if(work>maxWork)fallbackReason="Requested layer intersections exceed the browser calculation budget.";
+   else{count=requestedCount;spacingMm=layerHeightMm;mode="configured-layer";}
+  }
+ }
+ const thickness=(j:number)=>Math.min(spacingMm,height-j*spacingMm);
+ const center=(j:number)=>j*spacingMm+thickness(j)/2;
  const area=new Float64Array(count),length=new Float64Array(count);
  for(let i=0;i<vertices.length;i+=3){
   const a=vertices[i],b=vertices[i+1],c=vertices[i+2];
@@ -43,10 +62,11 @@ function sampleBuildSections(vertices:Vector3[],bottom:Vector3,top:Vector3,audit
   if(hi<=lo)continue;
   const nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
   const ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);
-  const first=Math.max(0,Math.ceil(lo/spacingMm-.5));
-  const last=Math.min(count-1,Math.floor(hi/spacingMm-.5));
+  const first=Math.max(0,Math.floor(lo/spacingMm));
+  const last=Math.min(count-1,Math.floor(hi/spacingMm));
   for(let j=first;j<=last;j++){
-   const z=bottom.z+(j+.5)*spacingMm;
+   const z=bottom.z+center(j);
+   if(z<bottom.z+lo||z>=bottom.z+hi)continue;
    const hits:{x:number;y:number}[]=[];
    for(const [u,v] of [[a,b],[b,c],[c,a]]){
     // Half-open edge rule avoids counting an exact vertex twice.
@@ -61,17 +81,18 @@ function sampleBuildSections(vertices:Vector3[],bottom:Vector3,top:Vector3,audit
    length[j]+=Math.hypot(dx,dy);
   }
  }
- const samples=Array.from(area,(a,i)=>({heightMm:(i+.5)*spacingMm,areaMm2:Math.abs(a),contourLengthMm:length[i]}));
+ const samples=Array.from(area,(a,i)=>({heightMm:center(i),thicknessMm:thickness(i),areaMm2:Math.abs(a),contourLengthMm:length[i]}));
  if(samples.some(x=>!Number.isFinite(x.areaMm2)||!Number.isFinite(x.contourLengthMm)))return undefined;
- return {spacingMm,samples,method:"midpoint-plane-intersection"};
+ return {spacingMm,samples,method:"midpoint-plane-intersection",mode,requestedLayerHeightMm:layerHeightMm,fallbackReason};
 }
 export function screenLpbfPreflight(data:ArrayBuffer,scale:number,
  rotationDeg:Axis3,envelopeMm:Axis3,overhangThresholdDeg:number,
- sourceSha256:string):LpbfPreflight{
+ sourceSha256:string,layerHeightMm?:number):LpbfPreflight{
  if(!/^[a-f0-9]{64}$/.test(sourceSha256))throw Error("A verified STL hash is required.");
  if(!(data instanceof ArrayBuffer)||!data.byteLength||data.byteLength>20*1024*1024)throw Error("The STL must be 1–20 MB.");
  if(!finite(scale,.001,10000))throw Error("Confirm a valid STL unit-to-mm scale.");
  if(!finite(overhangThresholdDeg,0,89))throw Error("Invalid down-facing screening angle.");
+ if(layerHeightMm!==undefined&&!finite(layerHeightMm,.001,1))throw Error("Configured layer height must be 0.001–1 mm.");
  for(const k of ["x","y","z"] as const){
   if(!finite(rotationDeg[k],-360,360))throw Error("Invalid build rotation "+k+".");
   if(!finite(envelopeMm[k],1,20000))throw Error("Invalid configured build envelope "+k+".");
@@ -172,5 +193,5 @@ export function screenLpbfPreflight(data:ArrayBuffer,scale:number,
    elevatedDownFacingFraction:elevated/Math.max(total,1e-12),
    downFacingTriangleCount:flagCount,bedContactAreaProxyMm2:contact,
    elevatedSupportProxyMm3:support,lowestVertexOffsetMm:bottom.z},
-  sections:sampleBuildSections(rotated,bottom,top,audit),audit,findings};
+  sections:sampleBuildSections(rotated,bottom,top,audit,layerHeightMm),audit,findings};
 }
