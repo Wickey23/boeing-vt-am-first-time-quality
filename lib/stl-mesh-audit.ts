@@ -1,7 +1,8 @@
+import {screenTriangleIntersections,type AuditTriangle,type IntersectionScreen} from "./stl-intersection-screen";
 import {countInvalidVertexLinks} from "./stl-vertex-links";
 import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 export type MeshFinding={code:string;level:"blocker"|"review";message:string};
-export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;degenerateTriangles?:number;nonManifoldVertices?:number;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
+export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;degenerateTriangles?:number;nonManifoldVertices?:number;intersectionScreen?:IntersectionScreen;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
 export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  if(!Number.isFinite(unitScale)||unitScale<=0)throw Error("Invalid STL unit scale");
  const geo=new STLLoader().parse(data),pos=geo.getAttribute("position");
@@ -11,11 +12,13 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  const find=(a:number):number=>parent[a]===a?a:(parent[a]=find(parent[a]));
  const unite=(a:number,b:number)=>{a=find(a);b=find(b);if(a!==b){if(rank[a]<rank[b])[a,b]=[b,a];parent[b]=a;if(rank[a]===rank[b])rank[a]++;}};
  const key=(x:number,y:number,z:number)=>[x,y,z].map(v=>Math.round(v*unitScale*1e5)).join(",");
+ const triangles:AuditTriangle[]=[];
  const links=new Map<number,Array<[number,number]>>();
  let min=Infinity,surfaceArea=0,signedVolume=0,degenerateTriangles=0;
  for(let i=0;i<pos.count;i+=3){
   const ids:number[]=[];const p:Array<[number,number,number]>=[];
   for(let j=0;j<3;j++){const x=pos.getX(i+j),y=pos.getY(i+j),z=pos.getZ(i+j);if(![x,y,z].every(Number.isFinite))throw Error("STL contains nonfinite coordinates");const k=key(x,y,z);let n=keys.get(k);if(n===undefined){n=parent.length;keys.set(k,n);parent.push(n);rank.push(0);}ids.push(n);p.push([x*unitScale,y*unitScale,z*unitScale]);}
+  if(pos.count/3<=100000)triangles.push({ids,points:p});
   const [a0,b0,c0]=p;
   const u=[b0[0]-a0[0],b0[1]-a0[1],b0[2]-a0[2]];
   const v=[c0[0]-a0[0],c0[1]-a0[1],c0[2]-a0[2]];
@@ -39,7 +42,10 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  if(open===0&&nonManifold===0){
   nonManifoldVertices=countInvalidVertexLinks(links.values());
  }
+ const intersectionScreen:IntersectionScreen|undefined=open===0&&nonManifold===0&&degenerateTriangles===0&&nonManifoldVertices===0?(pos.count/3>100000?{status:"budget-exceeded",testedPairs:0,sweepPairs:0,toleranceMm:1e-7}:screenTriangleIntersections(triangles)):undefined;
  const findings:MeshFinding[]=[];
+ if(intersectionScreen?.status==="intersection")findings.push({code:"NONADJACENT_INTERSECTION",level:"blocker",message:`Nonadjacent triangles ${intersectionScreen.pair?.join(" and ")} intersect or touch within screening tolerance. Repair the STL.`});
+ if(intersectionScreen?.status==="budget-exceeded")findings.push({code:"INTERSECTION_SCREEN_INCOMPLETE",level:"blocker",message:"Nonadjacent intersection screening exceeded its bounded work budget. Use a smaller verified mesh before numerical analysis."});
  if(degenerateTriangles)findings.push({code:"DEGENERATE_TRIANGLES",level:"blocker",message:`${degenerateTriangles} zero-area or collapsed triangles detected. Repair the STL before numerical analysis.`});
  if(nonManifoldVertices)findings.push({code:"VERTEX_TOPOLOGY",level:"blocker",message:`${nonManifoldVertices} vertices lack a single closed manifold neighborhood. Repair point-contact or pinched geometry.`});
  if(open)findings.push({code:"OPEN_SURFACE",level:"blocker",message:`${open} boundary edges detected; watertight voxel thermal/structural analysis may fail. Repair the STL.`});
@@ -49,11 +55,11 @@ export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  // Signed tetrahedra provide an orientation-independent physical solid volume
  // only for a single closed, consistently oriented shell. An arbitrary STL
  // assembly or open/nonmanifold mesh must NOT be assigned a reliable solid volume.
- const closed=open===0&&nonManifold===0&&components===1&&degenerateTriangles===0&&nonManifoldVertices===0;
+ const closed=open===0&&nonManifold===0&&components===1&&degenerateTriangles===0&&nonManifoldVertices===0&&intersectionScreen?.status==="clear-screen";
  const volume=closed&&Number.isFinite(signedVolume)&&Math.abs(signedVolume)>1e-12?
   Math.abs(signedVolume):null;
  return {triangles:pos.count/3,openEdges:open,nonManifoldEdges:nonManifold,
-  disconnectedShells:components,degenerateTriangles,nonManifoldVertices,smallestEdgeMm:Number.isFinite(min)?min:0,
+  disconnectedShells:components,degenerateTriangles,nonManifoldVertices,intersectionScreen,smallestEdgeMm:Number.isFinite(min)?min:0,
   surfaceAreaMm2:Number.isFinite(surfaceArea)?surfaceArea:undefined,solidVolumeMm3:volume,findings};
  }finally{geo.dispose();}
 }
