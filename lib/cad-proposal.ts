@@ -12,7 +12,7 @@ export function localCadProposal(prompt:string,current:CadPart):CadProposal{
  const rectangle=q.match(/^(?:make |create )?(?:a )?(?:rectangular plate|rectangle|plate)\s+(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*mm(?:\s+with\s+(?:a\s+)?(\d+(?:\.\d+)?)\s*mm\s+(?:centered\s+)?(?:through[- ]?)?hole)?[.!]?$/);
  const circle=q.match(/^(?:make |create )?(?:a )?(?:circle|cylinder|disc|disk)\s+(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*mm(?:\s+with\s+(?:a\s+)?(\d+(?:\.\d+)?)\s*mm\s+(?:centered\s+)?(?:through[- ]?)?hole)?[.!]?$/);
  const edit=q.match(/^(?:set|change)\s+(width|length|diameter|depth|thickness|hole diameter)\s+to\s+(\d+(?:\.\d+)?)\s*mm[.!]?$/);
- const addHole=q.match(/^add (?:a )?(\\d+(?:\\.\\d+)?) mm (?:through[- ]?)?hole at x\\s*(-?\\d+(?:\\.\\d+)?)\\s*(?:,\\s*)?y\\s*(-?\\d+(?:\\.\\d+)?)\\s*mm[.!]?$/);
+ const addHole=q.match(/^add (?:a )?(\d+(?:\.\d+)?) mm (?:through[- ]?)?hole at x\s*(-?\d+(?:\.\d+)?)\s*(?:,\s*)?y\s*(-?\d+(?:\.\d+)?)\s*mm[.!]?$/);
  let part:CadPart;
  if(rectangle)part={...DEFAULT_CAD_PART,name:"Rectangular plate",widthMm:Number(rectangle[1]),lengthMm:Number(rectangle[2]),depthMm:Number(rectangle[3]),holeDiameterMm:Number(rectangle[4]??0)};
  else if(circle)part={...DEFAULT_CAD_PART,name:"Circular part",profile:"circle",diameterMm:Number(circle[1]),depthMm:Number(circle[2]),holeDiameterMm:Number(circle[3]??0)};
@@ -23,7 +23,7 @@ export function localCadProposal(prompt:string,current:CadPart):CadProposal{
  else if(edit){
   const keys={width:"widthMm",length:"lengthMm",diameter:"diameterMm",depth:"depthMm",thickness:"depthMm","hole diameter":"holeDiameterMm"} as const;
   const key=keys[edit[1] as keyof typeof keys];
-  if((current.profile==="circle"&&(key==="widthMm"||key==="lengthMm"))||(current.profile==="rectangle"&&key==="diameterMm"))return {part:null,message:"That dimension does not apply to the current sketch profile."};
+  if((current.profile==="circle"&&(key==="widthMm"||key==="lengthMm"))||(current.profile==="rectangle"&&key==="diameterMm")||(current.profile==="polygon"&&["widthMm","lengthMm","diameterMm"].includes(key)))return {part:null,message:"That dimension does not apply to the current sketch profile."};
   part={...current,[key]:Number(edit[2])};
  }else return {part:null,message:"Offline commands support a plate 40 x 30 x 8 mm, cylinder 30 x 10 mm, or set depth to 12 mm. Append with a 5 mm centered hole to a creation command. To add a positioned hole, use: add a 5 mm hole at x 10 y -8 mm. Other requests require more capable modeling tools or the optional OpenAI connection."};
  return {part:validateCadPart(part),message:"Proposed editable geometry in millimeters. Review the dimensions and regenerate the part to apply it."};
