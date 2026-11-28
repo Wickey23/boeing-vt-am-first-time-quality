@@ -8,6 +8,7 @@ import {DEFAULT_CAD_PART,validateCadPart,cadPartStl,cadPartFileName,readCadDocum
 import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
 import CadPatternEditor from "./CadPatternEditor";
+import type {CadCorner} from "@/lib/cad-corners";
 import {REVOLVE_EXAMPLE} from "@/lib/cad-revolve";
 import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
@@ -42,10 +43,10 @@ export default function NativePartStudio(){
  function changeProfile(profile:CadPart["profile"]){
   if(profile==="revolve"){
    if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Revolve uses a radial section rather than planar features. Replace these features in the draft?"))return;
-   setDraft(p=>({...p,profile,vertices:REVOLVE_EXAMPLE.map(v=>({...v})),holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
+   setDraft(p=>({...p,profile,corner:undefined,vertices:REVOLVE_EXAMPLE.map(v=>({...v})),holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
    setSketchOpen(false);setPreviewDraft(true);
   }else{
-   setDraft(p=>({...p,profile,...(p.profile==="revolve"?{vertices:undefined}:{})}));
+   setDraft(p=>({...p,profile,...(profile!=="rectangle"?{corner:undefined}:{}),...(p.profile==="revolve"?{vertices:undefined}:{})}));
    setPreviewDraft(true);
   }
  }
@@ -90,13 +91,14 @@ export default function NativePartStudio(){
   <div style={{display:"flex",flexWrap:"wrap",flex:1,gap:1}}>
    <aside aria-label="Feature tree" style={{background:"#f6f8fb",padding:14,flex:"0 1 180px",minWidth:160}}>
     <strong>Feature tree</strong><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><p>Sketch 1 · {draft.profile}</p><p>{draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</p>{draft.holeDiameterMm>0&&<div>Centered hole · Ø {draft.holeDiameterMm} mm <small>{featureStates.center}</small> {featureToggle("center")}</div>}
+    {draft.profile==="rectangle"&&draft.corner&&draft.corner.kind!=="none"&&<p>{draft.corner.kind==="fillet"?"Corner fillet":"Corner chamfer"} · {draft.corner.sizeMm} mm</p>}
     {(draft.holes??[]).map((h,i)=><div key={h.id}>Hole {i+1} · Ø {h.diameterMm} mm <small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
     {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
     {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
-    {sketchOpen&&draft.profile!=="revolve"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
+    {sketchOpen&&draft.profile!=="revolve"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
@@ -109,6 +111,11 @@ export default function NativePartStudio(){
      <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option></select></label>
      {draft.profile!=="revolve"&&<>
      {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>{const n=Number(e.target.value);if(key==="holeDiameterMm"&&n===0&&draft.holeDiameterMm>0)deleteFeature("center");else setDraft(p=>({...p,[key]:n}));}}/></label>)}
+     {draft.profile==="rectangle"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Vertical edge treatment</legend>
+      <label>Corner treatment<select style={{width:"100%"}} value={draft.corner?.kind??"none"} onChange={e=>{const kind=e.target.value as CadCorner["kind"];setDraft(p=>({...p,corner:{kind,sizeMm:kind==="none"?0:Math.min(2,Math.min(p.widthMm,p.lengthMm)/4)}}));setPreviewDraft(true);}}><option value="none">Square corners</option><option value="fillet">Round all four corners</option><option value="chamfer">Chamfer all four corners</option></select></label>
+      {draft.corner&&draft.corner.kind!=="none"&&<label>{draft.corner.kind==="fillet"?"Corner radius (mm)":"Chamfer setback (mm)"}<input aria-label="Corner treatment size" style={{width:"100%"}} type="number" min={.1} step="any" value={draft.corner.sizeMm} onChange={e=>{const sizeMm=Number(e.target.value);setDraft(p=>({...p,corner:{kind:p.corner?.kind??"fillet",sizeMm}}));setPreviewDraft(true);}}/></label>}
+      <small>Changes the four vertical edges along the entire extrusion. Top and bottom edge rounding is not supported.</small>
+     </fieldset>}
      {draft.profile==="polygon"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Outline vertices (mm)</legend>
       {(draft.vertices??[]).map((v,i)=><div key={i} style={{display:"flex",gap:4}}>{(["xMm","yMm"] as const).map(k=><label key={k} style={{flex:1,minWidth:0}}>{i+1} {k==="xMm"?"X":"Y"}<input type="number" step="any" aria-label={`Vertex ${i+1} ${k}`} style={{width:"100%"}} value={v[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,vertices:(p.vertices??[]).map((q,j)=>j===i?{...q,[k]:n}:q)}));}}/></label>)}</div>)}
       <button type="button" onClick={()=>setSketchOpen(true)}>Draw outline in XY sketch</button>
