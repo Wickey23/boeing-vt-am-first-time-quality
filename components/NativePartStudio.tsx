@@ -113,7 +113,7 @@ export default function NativePartStudio(){
     {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
     {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
-    <CadRevisionComparison history={history} index={index}/>
+    <CadRevisionComparison history={history} index={index} onLoadDraft={(next,source)=>{if(source!==current){setError("The committed revision changed. Re-run the design experiment.");return;}if(dirty&&!window.confirm("Replace the existing uncommitted draft with this screened variant?"))return;setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Screened variant loaded into draft. Review functional dimensions and regenerate to commit.");}}/>
    </aside>
    <section aria-label="CAD graphics viewport" style={{flex:"1 1 420px",minWidth:0,height:"max(420px,70vh)"}}>
     {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
