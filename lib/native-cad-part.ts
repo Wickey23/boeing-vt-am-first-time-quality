@@ -33,3 +33,22 @@ export function cadPartStl(value:CadPart):string{
 export function cadPartFileName(p:CadPart):string{
  return (p.name.trim().replace(/[^a-zA-Z0-9_-]+/g,"-").slice(0,70)||"part")+".stl";
 }
+
+export type CadDocument={schema:2;history:CadPart[];index:number};
+export function readCadDocument(value:unknown):CadDocument{
+ if(!value||typeof value!=="object")throw Error("Invalid CAD document.");
+ const d=value as CadDocument;
+ if(d.schema!==2)return {schema:2,history:[validateCadPart(value)],index:0};
+ if(!Array.isArray(d.history)||!d.history.length||d.history.length>100||
+    !Number.isInteger(d.index)||d.index<0||d.index>=d.history.length)throw Error("Invalid CAD revision history.");
+ return {schema:2,history:d.history.map(validateCadPart),index:d.index};
+}
+export function cadDocument(history:CadPart[],index:number):CadDocument{
+ return readCadDocument({schema:2,history,index});
+}
+export function cadPartMetrics(value:CadPart){
+ const p=validateCadPart(value);
+ const profileAreaMm2=p.profile==="circle"?Math.PI*p.diameterMm**2/4:p.widthMm*p.lengthMm;
+ const areaMm2=profileAreaMm2-Math.PI*p.holeDiameterMm**2/4;
+ return {areaMm2,volumeMm3:areaMm2*p.depthMm};
+}
