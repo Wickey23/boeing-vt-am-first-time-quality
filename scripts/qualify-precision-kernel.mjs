@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFile,writeFile,mkdir} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {dirname,resolve} from "node:path";
+import {createHash} from "node:crypto";
 import {DEFAULT_CAD_PART} from "../lib/native-cad-part.ts";
 import {buildPrecisionStep,precisionPlan,PRECISION_VOLUME_TOLERANCE} from "../lib/cad-precision-kernel.ts";
 import {replicadKernel} from "../lib/cad-replicad-adapter.ts";
@@ -17,6 +18,35 @@ const wasmBinary=await readFile(wasmPath);
 const oc=await init({wasmBinary,locateFile:file=>resolve(dirname(entry),file)});
 replicad.setOC(oc);
 const kernel=replicadKernel(replicad);
+const boundsToleranceMm=1e-4;
+function checkShape(shape,expectedBounds,label){
+ const bbox=shape.boundingBox;
+ let bounds;
+ try{bounds=bbox.bounds.map(p=>Array.from(p));}
+ finally{bbox.delete();}
+ assert.equal(bounds.length,2);
+ for(let k=0;k<2;k++)for(let axis=0;axis<3;axis++){
+  assert.ok(Number.isFinite(bounds[k][axis])&&Math.abs(bounds[k][axis]-expectedBounds[k][axis])<=boundsToleranceMm,label+" bounds mismatch "+k+"/"+axis);
+ }
+ const solids=shape.solids;
+ assert.ok(Array.isArray(solids),label+" missing solid enumeration");
+ try{assert.equal(solids.length,1,label+" expected exactly one solid");}
+ finally{for(const solid of solids)if(solid!==shape)solid.delete();}
+ return bounds;
+}
+// Actual runtime ownership check: neither boolean operation may invalidate operands.
+for(const operation of ["cut","fuse"]){
+ const a=replicad.makeBox([0,0,0],[2,2,2]),b=replicad.makeBox([1,1,1],[3,3,3]);
+ let output;
+ try{
+  output=kernel[operation](a,b);
+  assert.notEqual(output,a);assert.notEqual(output,b);
+  assert.ok(Math.abs(replicad.measureVolume(a)-8)<1e-7);
+  assert.ok(Math.abs(replicad.measureVolume(b)-8)<1e-7);
+  assert.ok(Math.abs(replicad.measureVolume(output)-(operation==="cut"?7:15))<1e-7);
+ }finally{if(output&&output!==a&&output!==b)output.delete();b.delete();a.delete();}
+}
+
 const seed={id:"seed",xMm:-10,yMm:0,diameterMm:4};
 const fixtures=[
  ["box",DEFAULT_CAD_PART],
@@ -30,7 +60,13 @@ const fixtures=[
 await mkdir("precision-qualification",{recursive:true});
 const report=[];
 for(const [name,part] of fixtures){
- const result=buildPrecisionStep(part,kernel),expected=precisionPlan(part).nominalVolumeMm3;
+ const plan=precisionPlan(part),expected=plan.nominalVolumeMm3;
+ const p=plan.base;
+ const expectedBounds=p.kind==="box"?[p.min.slice(),p.max.slice()]:[[p.origin[0]-p.radiusMm,p.origin[1]-p.radiusMm,p.origin[2]],[p.origin[0]+p.radiusMm,p.origin[1]+p.radiusMm,p.origin[2]+p.heightMm]];
+ for(const op of plan.operations)if(op.kind==="fuse"&&op.tool.kind==="cylinder")expectedBounds[1][2]=Math.max(expectedBounds[1][2],op.tool.origin[2]+op.tool.heightMm);
+ let nativeBounds;
+ const checkedKernel={...kernel,step:body=>{nativeBounds=checkShape(body,expectedBounds,name+" native");return kernel.step(body);}};
+ const result=buildPrecisionStep(part,checkedKernel);
  const raw=await result.step.text();
  assert.match(raw,/^\s*ISO-10303-21;/i);
  assert.match(raw,/END-ISO-10303-21;\s*$/i);
@@ -38,9 +74,11 @@ for(const [name,part] of fixtures){
  try{
   const roundTrip=replicad.measureVolume(imported),relativeError=Math.abs(roundTrip-expected)/expected;
   assert.ok(Number.isFinite(roundTrip)&&roundTrip>0&&relativeError<=PRECISION_VOLUME_TOLERANCE,name+" STEP round-trip volume mismatch");
-  await writeFile("precision-qualification/"+name+".step",Buffer.from(await result.step.arrayBuffer()));
-  report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:roundTrip,relativeError,operationCount:result.operationCount});
+  const importedBounds=checkShape(imported,expectedBounds,name+" STEP reimport");
+  const bytes=Buffer.from(await result.step.arrayBuffer());
+  await writeFile("precision-qualification/"+name+".step",bytes);
+  report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:roundTrip,relativeError,operationCount:result.operationCount,expectedBounds,nativeBounds,importedBounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});
   console.log(name,"passed",relativeError);
  }finally{imported.delete();}
 }
-await writeFile("precision-qualification/report.json",JSON.stringify({runtime:"replicad 1.2.1 / replicad-opencascadejs 1.2.1",fixtures:report},null,2));
+await writeFile("precision-qualification/report.json",JSON.stringify({runtime:"replicad 1.2.1 / replicad-opencascadejs 1.2.1",boundsToleranceMm,volumeRelativeTolerance:PRECISION_VOLUME_TOLERANCE,booleanOwnership:"verified-cut-and-fuse",fixtures:report},null,2));
