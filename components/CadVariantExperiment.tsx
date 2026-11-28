@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import CadVariantServiceFields,{defaultVariantConstraints} from "./CadVariantServiceFields";
+import {validateMeshSensitivityLimits,refinedServiceInputs} from "@/lib/cad-mesh-sensitivity";
 import {validateVariantServiceConstraints} from "@/lib/cad-variant-service-constraints";
 import type {CadPart} from "@/lib/native-cad-part";
 import type {CadPreflightSettings} from "@/lib/cad-preflight-comparison";
@@ -17,7 +18,7 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current!==null)clearTimeout(timer.current);timer.current=null;}
  useEffect(()=>{stop();setResult(null);setBusy(false);setError("");setApproved(false);setMin("");setMax("");return stop;},[part]);
  useEffect(()=>{stop();setResult(null);setBusy(false);setError("");setApproved(false);return stop;},[settings,dimension,min,max,steps,includeService,service]);
- let serviceValid=true;try{if(includeService)validateVariantServiceConstraints(service);}catch{serviceValid=false;}
+ let serviceValid=true;try{if(includeService){validateVariantServiceConstraints(service);if(service.meshSensitivity){validateMeshSensitivityLimits(service.meshSensitivity);refinedServiceInputs(service.inputs);}}}catch{serviceValid=false;}
  const valid=serviceValid&&dimensions.includes(dimension)&&min.trim()!==""&&max.trim()!==""&&Number(min)>=.1&&Number(max)<=2000&&Number(min)<=Number(max);
  function run(){
   if(!approved||!valid)return;
@@ -27,7 +28,7 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
    const fail=(message:string)=>{if(worker.current!==w)return;stop();setBusy(false);setError(message);};
    w.onmessage=e=>{if(worker.current!==w)return;stop();setBusy(false);if(e.data.ok===true)setResult(e.data.result);else setError(e.data.error??"Design experiment failed.");};
    w.onerror=()=>fail("Design experiment worker failed.");
-   timer.current=setTimeout(()=>fail("Design experiment exceeded its calculation limit. Results withheld."),includeService?240000:60000);
+   timer.current=setTimeout(()=>fail("Design experiment exceeded its calculation limit. Results withheld."),includeService?(service.meshSensitivity?360000:240000):60000);
    w.postMessage({part,settings,bounds:{dimension,minMm:Number(min),maxMm:Number(max),steps},serviceConstraints:includeService?service:undefined});
   }catch(e){stop();setBusy(false);setError(e instanceof Error?e.message:"Unable to start experiment.");}
  }
@@ -59,6 +60,7 @@ export default function CadVariantExperiment({part,settings,onLoadDraft}:{part:C
     <div>Down-facing area change {c.comparison.delta.elevatedDownFacingAreaMm2.toFixed(2)} mm²</div>
     <div>Support proxy change {c.comparison.delta.elevatedSupportProxyMm3.toFixed(2)} mm³</div>
     {c.service&&<><div>Model stress {c.service.structural.solver.maxVonMisesMPa.toPrecision(4)} MPa</div><div>Model displacement {c.service.structural.solver.maxDisplacementMm.toPrecision(4)} mm</div><div>Steady maximum temperature {c.service.thermal.maxC.toFixed(3)} °C</div><div>Structural / thermal voxel size {c.service.structural.mesh.cellSizeMm.toPrecision(3)} / {c.service.thermal.mesh.cellSizeMm.toPrecision(3)} mm</div></>}
+    {c.meshSensitivity&&<><div>Refined stress {c.meshSensitivity.fine.structural.solver.maxVonMisesMPa.toPrecision(4)} MPa · change {c.meshSensitivity.assessment.stressPercent.toFixed(2)}%</div><div>Refined displacement {c.meshSensitivity.fine.structural.solver.maxDisplacementMm.toPrecision(4)} mm · change {c.meshSensitivity.assessment.displacementPercent.toFixed(2)}%</div><div>Refined temperature {c.meshSensitivity.fine.thermal.maxC.toFixed(3)} °C · rise change {c.meshSensitivity.assessment.temperatureRisePercent.toFixed(2)}%</div><div>{c.meshSensitivity.assessment.withinSelectedTolerance?"Within selected two-resolution tolerances":"Mesh sensitivity check failed"}</div></>}
     <button type="button" disabled={c.blockers.length>0} onClick={()=>onLoadDraft(c.part,part)}>Review variant in CAD draft</button>
    </div>)}
    {result.rejected.map(c=><div key={c.value} role="status">{c.value.toFixed(3)} mm rejected: {c.reason}</div>)}
