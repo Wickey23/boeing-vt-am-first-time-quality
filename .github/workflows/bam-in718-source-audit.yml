@@ -1,0 +1,28 @@
+name: BAM IN718 source audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-bam-in718.py'
+      - '.github/workflows/bam-in718-source-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve and verify publisher files
+        run: python scripts/audit-bam-in718.py
+      - name: Preserve audit and verified source bytes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bam-in718-v1.1-source-audit
+          path: research-audit/bam-in718-v1.1/
+          if-no-files-found: warn
+          retention-days: 30
