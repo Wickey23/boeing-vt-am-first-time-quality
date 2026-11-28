@@ -7,6 +7,7 @@ on:
       - 'scripts/test-nist-in718-hardening-format.py'
       - 'scripts/compare-nist-in718-hardening.py'
       - 'scripts/audit-nist-in718-specimen-workbook.py'
+      - 'scripts/audit-nist-in718-instrument.py'
       - '.github/workflows/nist-in718-tensile-source-audit.yml'
   workflow_dispatch:
 permissions:
@@ -30,6 +31,8 @@ jobs:
         run: python scripts/compare-nist-in718-hardening.py
       - name: Inspect pinned specimen workbook identities
         run: python scripts/audit-nist-in718-specimen-workbook.py
+      - name: Inspect original instrument channel schema
+        run: python scripts/audit-nist-in718-instrument.py
       - name: Preserve originals and audit
         if: always()
         uses: actions/upload-artifact@v4
