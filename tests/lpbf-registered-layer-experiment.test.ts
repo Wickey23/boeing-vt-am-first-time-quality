@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
+import {runRegisteredPlasticMeshHistory,prepareRegisteredPlasticMeshHistory} from "../lib/lpbf-registered-plastic-mesh-history";
 import {runRegisteredThermalMeshHistory} from "../lib/lpbf-registered-thermal-mesh-history";
 import {runRegisteredThermalSectionHistory} from "../lib/lpbf-registered-thermal-section-history";
 import {runRegisteredLayerExperiment} from "../lib/lpbf-registered-layer-experiment";
@@ -192,4 +193,35 @@ test("M11 registered 3D thermal mesh transfers all cells and preserves coordinat
  await assert.rejects(runRegisteredThermalMeshHistory(input,{...request,referenceFrame:0}),/activation/);
  await assert.rejects(runRegisteredThermalMeshHistory(input,{...request,acknowledgeStressFreeReset:false}),/reset assumption/);
  await assert.rejects(runRegisteredThermalMeshHistory(input,{...request,releaseFrame:1}),/Invalid reference/);
+});
+
+test("M11 registered J2 history uses actual thermal fields and commits clamped state before instantaneous release",async()=>{
+ const input=await setup();
+ const request={referenceFrame:1,releaseFrame:2,acknowledgeStressFreeReset:true,
+ material:{youngsModulusMPa:200000,poissonRatio:.3,initialYieldMPa:400,hardeningMPa:50000,thermalExpansionPerK:1e-5,sourceLabel:"Synthetic J2 benchmark"}};
+ const report=await runRegisteredPlasticMeshHistory(input,request);
+ const replay=await runRegisteredLayerExperiment({...input,captureFrames:true});
+ assert.equal(report.scope,"UNVALIDATED_REGISTERED_J2_HISTORY");
+ assert.equal(report.productionActivationAuthorized,false);
+ assert.equal(report.partSha256,replay.thermal.partSha256);
+ assert.equal(report.scanSha256,replay.thermal.sourceSha256);
+ assert.deepEqual(report.steps.map(s=>s.frameIndex),[1,2,2]);
+ assert.deepEqual(report.steps.map(s=>s.constraint),["clamped-base","clamped-base","rigid-motion-pins"]);
+ assert.equal(report.steps[2].event,"release");
+ assert.equal(report.steps[1].timeSeconds,report.steps[2].timeSeconds);
+ assert.deepEqual(report.steps[1].temperaturesC,report.steps[2].temperaturesC);
+ assert.equal(report.steps[0].maxDisplacementMm,0);
+ assert.equal(report.steps[0].maxVonMisesMPa,0);
+ for(const step of report.steps){
+  assert.equal(step.elements.length,48);
+  assert.ok(step.equilibrium.residualNormN<=step.equilibrium.toleranceN);
+  for(const [i,c] of report.cells.entries()){
+   const match=replay.thermal.frames![step.frameIndex].cells.find(v=>v.x===c.x&&v.y===c.y&&v.layer===c.layer)!;
+   assert.equal(step.temperaturesC[i],match.temperatureC);
+  }
+ }
+ assert.ok(report.steps[2].maxDisplacementMm>0);
+ await assert.rejects(runRegisteredPlasticMeshHistory(input,{...request,referenceFrame:0}),/activation/);
+ await assert.rejects(runRegisteredPlasticMeshHistory(input,{...request,acknowledgeStressFreeReset:false}),/reset assumption/);
+ assert.throws(()=>prepareRegisteredPlasticMeshHistory({...replay,thermal:{...replay.thermal,sourceSha256:"0".repeat(64)}},request),/identity/);
 });
