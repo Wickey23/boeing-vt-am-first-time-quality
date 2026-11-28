@@ -14,6 +14,7 @@ export type PreflightFinding={
  code:string;severity:PreflightSeverity;title:string;observation:string;
  evidence:string;nextAction:string;triangleIds:number[];
 };
+export type BuildSectionSample={heightMm:number;areaMm2:number;contourLengthMm:number};
 export type LpbfPreflight={
  version:typeof LPBF_PREFLIGHT_VERSION;sourceSha256:string;unitScaleToMm:number;
  rotationDeg:Axis3;assumedEnvelopeMm:Axis3;overhangThresholdDeg:number;
@@ -21,10 +22,49 @@ export type LpbfPreflight={
   elevatedDownFacingAreaMm2:number;elevatedDownFacingFraction:number;
   downFacingTriangleCount:number;bedContactAreaProxyMm2:number;
   elevatedSupportProxyMm3:number;lowestVertexOffsetMm:number};
+ sections?:{spacingMm:number;samples:BuildSectionSample[];method:"midpoint-plane-intersection"};
  audit:MeshAudit;findings:PreflightFinding[];
 };
 const finite=(n:number,lo:number,hi:number)=>Number.isFinite(n)&&n>=lo&&n<=hi;
 const fmt=(n:number)=>n.toFixed(n<10?3:1);
+/** Cross-section area from oriented STL/plane segments (Green's theorem).
+ * Only a single closed, consistently oriented shell is eligible. These are
+ * bounded, evenly spaced sample planes, not manufacturing layer toolpaths.
+ */
+function sampleBuildSections(vertices:Vector3[],bottom:Vector3,top:Vector3,audit:MeshAudit):LpbfPreflight["sections"]{
+ const height=top.z-bottom.z;
+ if(audit.openEdges||audit.nonManifoldEdges||audit.disconnectedShells!==1||
+    !audit.solidVolumeMm3||!Number.isFinite(height)||height<=1e-9)return undefined;
+ const count=64,spacingMm=height/count;
+ const area=new Float64Array(count),length=new Float64Array(count);
+ for(let i=0;i<vertices.length;i+=3){
+  const a=vertices[i],b=vertices[i+1],c=vertices[i+2];
+  const lo=Math.min(a.z,b.z,c.z)-bottom.z,hi=Math.max(a.z,b.z,c.z)-bottom.z;
+  if(hi<=lo)continue;
+  const nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
+  const ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);
+  const first=Math.max(0,Math.ceil(lo/spacingMm-.5));
+  const last=Math.min(count-1,Math.floor(hi/spacingMm-.5));
+  for(let j=first;j<=last;j++){
+   const z=bottom.z+(j+.5)*spacingMm;
+   const hits:{x:number;y:number}[]=[];
+   for(const [u,v] of [[a,b],[b,c],[c,a]]){
+    // Half-open edge rule avoids counting an exact vertex twice.
+    if(!((u.z<=z&&v.z>z)||(v.z<=z&&u.z>z)))continue;
+    const t=(z-u.z)/(v.z-u.z);
+    hits.push({x:u.x-bottom.x+(v.x-u.x)*t,y:u.y-bottom.y+(v.y-u.y)*t});
+   }
+   if(hits.length!==2)continue;
+   const [u,v]=hits,dx=v.x-u.x,dy=v.y-u.y;
+   const sign=dx*(-ny)+dy*nx>=0?1:-1;
+   area[j]+=sign*(u.x*v.y-v.x*u.y)/2;
+   length[j]+=Math.hypot(dx,dy);
+  }
+ }
+ const samples=Array.from(area,(a,i)=>({heightMm:(i+.5)*spacingMm,areaMm2:Math.abs(a),contourLengthMm:length[i]}));
+ if(samples.some(x=>!Number.isFinite(x.areaMm2)||!Number.isFinite(x.contourLengthMm)))return undefined;
+ return {spacingMm,samples,method:"midpoint-plane-intersection"};
+}
 export function screenLpbfPreflight(data:ArrayBuffer,scale:number,
  rotationDeg:Axis3,envelopeMm:Axis3,overhangThresholdDeg:number,
  sourceSha256:string):LpbfPreflight{
@@ -132,5 +172,5 @@ export function screenLpbfPreflight(data:ArrayBuffer,scale:number,
    elevatedDownFacingFraction:elevated/Math.max(total,1e-12),
    downFacingTriangleCount:flagCount,bedContactAreaProxyMm2:contact,
    elevatedSupportProxyMm3:support,lowestVertexOffsetMm:bottom.z},
-  audit,findings};
+  sections:sampleBuildSections(rotated,bottom,top,audit),audit,findings};
 }
