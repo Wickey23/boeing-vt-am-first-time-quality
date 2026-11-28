@@ -51,3 +51,32 @@ test("mobile walkthrough is reachable and fits the viewport",async({page})=>{
  await dialog.getByRole("button",{name:"Next"}).click();
  await expect(dialog.getByRole("heading",{name:"Import and confirm dimensions"})).toBeVisible();
 });
+
+test("practice coach highlights actual controls and observes real state without activating them",async({page})=>{
+ await page.setViewportSize({width:1600,height:950});
+ await page.goto("/copilot/workbench");
+ const trigger=page.getByRole("button",{name:"Open feature walkthrough"});
+ await trigger.click();
+ const dialog=page.getByRole("dialog");
+ await dialog.getByLabel("Jump to walkthrough chapter").selectOption("2");
+ await dialog.getByRole("button",{name:"Practice with highlighted controls"}).click();
+ await expect(dialog).toBeHidden();
+ const coach=page.getByRole("complementary",{name:"Walkthrough practice coach"});
+ const top=page.locator('[data-tour-target="top-view"]');
+ await expect(coach).toBeVisible();
+ await expect(top).toHaveClass(/oaTourHighlight/);
+ await expect(top).toHaveAttribute("aria-pressed","false");
+ await top.click();
+ await expect(coach.getByRole("status")).toHaveText("Control state observed. You can continue.");
+ await coach.getByRole("button",{name:"Return to chapter"}).click();
+ await expect(dialog.getByRole("heading",{name:"Navigate the 3D model"})).toBeVisible();
+ await expect(top).not.toHaveClass(/oaTourHighlight/);
+ await dialog.getByLabel("Jump to walkthrough chapter").selectOption("7");
+ await dialog.getByRole("button",{name:"Practice with highlighted controls"}).click();
+ await expect(coach.getByRole("status")).toContainText("disabled");
+ const simulate=page.locator('[data-tour-target="simulate"]');
+ await expect(simulate).toBeDisabled();
+ await expect(simulate).toHaveClass(/oaTourHighlight/);
+ await coach.getByRole("button",{name:"Dismiss practice coach"}).click();
+ await expect(simulate).not.toHaveClass(/oaTourHighlight/);
+});
