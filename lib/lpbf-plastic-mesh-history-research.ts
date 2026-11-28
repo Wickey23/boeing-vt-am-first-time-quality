@@ -144,8 +144,10 @@ export function runPlasticMeshHistoryResearch(input:PlasticMeshHistoryInput){
  if(frames[0].timeSeconds!==0||frames[0].temperaturesC.length!==cells.length||frames[0].temperaturesC.some((t,i)=>t!==cells[i].referenceTemperatureC))
   throw Error("Nonlinear history must start at explicit stress-free reference.");
  let previous=Array.from({length:cells.length*6},initialJ2State),last=-1;
- const steps=frames.map(frame=>{
-  if(!Number.isFinite(frame.timeSeconds)||frame.timeSeconds<=last||frame.temperaturesC.length!==cells.length)throw Error("Invalid nonlinear history chronology.");
+ const steps=frames.map((frame,i)=>{
+  const prior=frames[i-1];
+  const releaseAtSameTime=prior&&frame.timeSeconds===last&&prior.constraint==="clamped-base"&&frame.constraint==="rigid-motion-pins"&&frame.temperaturesC.every((t,j)=>t===prior.temperaturesC[j]);
+  if(!Number.isFinite(frame.timeSeconds)||frame.timeSeconds<last||(frame.timeSeconds===last&&!releaseAtSameTime)||frame.temperaturesC.length!==cells.length)throw Error("Invalid nonlinear history chronology.");
   last=frame.timeSeconds;
   const result=solveStep({cells:cells.map((c,i)=>({...c,temperatureC:frame.temperaturesC[i]})),pitchMm:input.pitchMm,layerHeightMm:input.layerHeightMm,
    youngsModulusMPa:material.youngsModulusMPa,poissonRatio:material.poissonRatio,thermalExpansionPerK:material.thermalExpansionPerK,
