@@ -10,6 +10,7 @@ on:
       - 'scripts/audit-nist-in718-instrument.py'
       - 'scripts/reconstruct-nist-in718-tensile.py'
       - 'scripts/consolidate-nist-in718-evidence.py'
+      - 'scripts/validate-nist-in718-parent-transfer.py'
       - '.github/workflows/nist-in718-tensile-source-audit.yml'
   workflow_dispatch:
 permissions:
@@ -39,6 +40,8 @@ jobs:
         run: python scripts/reconstruct-nist-in718-tensile.py
       - name: Consolidate verified specimen evidence and location holdouts
         run: python scripts/consolidate-nist-in718-evidence.py
+      - name: Evaluate fatigue-parent holdouts
+        run: python scripts/validate-nist-in718-parent-transfer.py
       - name: Preserve originals and audit
         if: always()
         uses: actions/upload-artifact@v4
