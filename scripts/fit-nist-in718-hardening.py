@@ -133,6 +133,7 @@ def run(root):
     if not set(e)==set(y)==set(u)==set(el):
         raise ValueError("Summary specimen sets differ")
     accepted,excluded={},{}
+    structure={}
     with zipfile.ZipFile(root/"raw data.zip") as z:
         paths={}
         for p in z.namelist():
@@ -146,7 +147,18 @@ def run(root):
                 excluded[name]="Missing matched summary or curve"
                 continue
             try:
-                fit=fit_curve(z.read(paths[name]),e[name],y[name],u[name],el[name])
+                raw=z.read(paths[name])
+                parsed=list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+                widths={}
+                for line,row in enumerate(parsed[1:],2):
+                    if not row or not any(x.strip() for x in row):
+                        continue
+                    entry=widths.setdefault(str(len(row)),{"count":0,"firstLine":line,"first":row,"lastLine":line,"last":row})
+                    entry["count"]+=1
+                    entry["lastLine"]=line
+                    entry["last"]=row
+                structure[name]={"header":parsed[0],"widths":widths,"lastRows":parsed[-4:]}
+                fit=fit_curve(raw,e[name],y[name],u[name],el[name])
                 accepted[name]={"group":ID.fullmatch(name).group(1),"sourceMember":paths[name],**fit}
             except (ValueError,UnicodeError,IndexError) as exc:
                 excluded[name]=str(exc)
@@ -168,7 +180,7 @@ def run(root):
                              "constantRmseMPa":rmse(obs,[constant]*len(GRID))})
     return {"scope":"EXPLORATORY_PRENECK_TENSILE_FIT_ONLY","productionActivationAuthorized":False,
             "sourceFingerprints":HASHES,"plasticStrainGrid":GRID,"summarySpecimenCount":len(e),
-            "curveCount":len(paths),"accepted":accepted,"excluded":excluded,"holdouts":holdouts,
+            "curveCount":len(paths),"curveStructure":structure,"accepted":accepted,"excluded":excluded,"holdouts":holdouts,
             "limitations":["Observed fingerprints, not publisher-verified checksums.",
                 "Processed engineering stress-strain assumption checked against summaries; specimen metadata workbook requires reconciliation.",
                 "Linear fit intercept extrapolates to zero plastic strain; not a measured initial yield or the 0.2% proof stress.",
