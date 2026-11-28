@@ -62,8 +62,54 @@ def inventory(path):
                     rows.append({"row": row.attrib.get("r"), "cells": values})
             sheets.append({"name": sheet.attrib["name"], "nonemptyRows": len(rows),
                            "numericCells": numeric, "formulaCells": formula,
-                           "preview": rows[:12]})
+                           "preview": rows[:12], "allRows": rows})
         return sheets
+
+
+def extract_specimens(sheets):
+    """Preserve per-specimen raw E/G and CTE input without constitutive conversion."""
+    import math
+    import re
+    overview = next(s for s in sheets if s["name"] == "specimen overview")
+    metadata = {}
+    for row in overview["allRows"]:
+        if int(row["row"]) < 3:
+            continue
+        c = {re.sub(r"[0-9]+$", "", v["address"]): v["value"] for v in row["cells"]}
+        if not all(k in c for k in "ABCDEFG"):
+            raise ValueError("Incomplete specimen metadata")
+        if c["A"] in metadata:
+            raise ValueError("Duplicate specimen identity")
+        metadata[c["A"]] = {"alloy": c["B"], "manufacturingProcess": c["C"],
+                           "blankType": c["D"], "layerThicknessRaw": c["E"],
+                           "orientationDeg": float(c["F"]), "heatTreatment": c["G"],
+                           "sourceRow": row["row"]}
+    if len(metadata) != 10:
+        raise ValueError("Unexpected specimen count")
+    specimens = []
+    for name, meta in metadata.items():
+        sheet = next(s for s in sheets if s["name"] == name)
+        rows = sheet["allRows"]
+        h = {re.sub(r"[0-9]+$", "", c["address"]): c["value"] for c in rows[0]["cells"]}
+        u = {re.sub(r"[0-9]+$", "", c["address"]): c["value"] for c in rows[1]["cells"]}
+        if any(h.get(k) != v for k, v in {"A":"T","G":"α","J":"E (f)","K":"E (e)","L":"E (mean)","N":"G"}.items()) or any(u.get(k) != v for k,v in {"A":"°C","G":"1/K","J":"GPa","K":"GPa","L":"GPa","N":"GPa"}.items()):
+            raise ValueError("Unexpected specimen column names or units: " + name)
+        values = []
+        for row in rows[2:]:
+            c = {re.sub(r"[0-9]+$", "", v["address"]): v["value"] for v in row["cells"]}
+            if not all(k in c for k in "AJKLN"):
+                raise ValueError("Missing measured modulus: " + name)
+            t, ef, ee, e, g = (float(c[k]) for k in "AJKLN")
+            if not all(math.isfinite(v) for v in (t, ef, ee, e, g)) or min(ef, ee, e, g) <= 0 or (values and t <= values[-1]["temperatureC"]):
+                raise ValueError("Invalid or unordered specimen measurement: " + name)
+            values.append({"sourceRow": row["row"], "temperatureC": t,
+                           "dynamicYoungsFlexuralGPa": ef, "dynamicYoungsEdgewiseGPa": ee,
+                           "dynamicYoungsMeanGPa": e, "dynamicShearGPa": g,
+                           "cteInputRawPerK": float(c["G"]) if "G" in c else None})
+        if len(values) != 11:
+            raise ValueError("Unexpected specimen temperature count: " + name)
+        specimens.append({"id": name, **meta, "measurements": values})
+    return specimens
 
 def main():
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -86,9 +132,13 @@ def main():
             if md5 != expected:
                 raise ValueError("Publisher checksum mismatch: " + filename)
             (ROOT / filename).write_bytes(raw)
-        report["sheets"] = inventory(ROOT / "IN718_final.xlsx")
-        report["status"] = "SOURCE_BYTES_VERIFIED_INVENTORY_ONLY"
-        report["blockers"] = ["No condition-specific normalization or constitutive calibration performed.",
+        sheets = inventory(ROOT / "IN718_final.xlsx")
+        specimens = extract_specimens(sheets)
+        (ROOT / "specimens.json").write_text(json.dumps({"sourceSha256": report["files"]["IN718_final.xlsx"]["sha256"], "productionActivationAuthorized": False, "scope": "DYNAMIC_MODULUS_EVIDENCE_ONLY", "specimens": specimens}, indent=2), encoding="utf-8")
+        report["specimenSummary"] = [{"id": s["id"], "manufacturingProcess": s["manufacturingProcess"], "orientationDeg": s["orientationDeg"], "rows": len(s["measurements"]), "first": s["measurements"][0], "last": s["measurements"][-1]} for s in specimens]
+        report["sheets"] = [{k:v for k,v in s.items() if k != "allRows"} for s in sheets]
+        report["status"] = "SOURCE_BYTES_VERIFIED_SPECIMEN_EXTRACTION_ONLY"
+        report["blockers"] = ["Per-specimen dynamic moduli only; no constitutive calibration or isotropic reduction performed.",
                               "No material card or production activation authorized."]
     except Exception as exc:
         report["blockers"].append(str(exc))
