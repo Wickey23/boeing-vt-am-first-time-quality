@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import CadDesignRecommendations from "./CadDesignRecommendations";
 import type {CadPart} from "@/lib/native-cad-part";
 import {DEFAULT_CAD_PREFLIGHT,type CadPreflightSettings,type compareCadPreflight} from "@/lib/cad-preflight-comparison";
 type Result=Awaited<ReturnType<typeof compareCadPreflight>>;
@@ -41,5 +42,6 @@ export default function CadPreflightComparison({baseline,candidate,baselineIndex
    <small>{result.limitation}</small>
    <button type="button" onClick={save}>Export LPBF comparison evidence</button>
   </div>}
+  <CadDesignRecommendations part={candidate} settings={settings} onSelectOrientation={rotationDeg=>setSettings(s=>({...s,rotationDeg}))}/>
  </section>;
 }
