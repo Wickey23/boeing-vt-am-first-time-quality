@@ -86,8 +86,13 @@ export default function NativePartStudio(){
     <h2 style={{fontSize:17}}>Sketch & extrusion</h2>
     <form onSubmit={e=>{e.preventDefault();apply();}} style={{display:"grid",gap:12}}>
      <label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>
-     <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>setDraft(p=>({...p,profile:e.target.value as CadPart["profile"]}))}><option value="rectangle">Rectangle</option><option value="circle">Circle</option></select></label>
-     {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:[["diameterMm","Diameter (mm)"]]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>setDraft(p=>({...p,[key]:Number(e.target.value)}))}/></label>)}
+     <label>Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>setDraft(p=>({...p,profile:e.target.value as CadPart["profile"]}))}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option></select></label>
+     {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>setDraft(p=>({...p,[key]:Number(e.target.value)}))}/></label>)}
+     {draft.profile==="polygon"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Outline vertices (mm)</legend>
+      {(draft.vertices??[]).map((v,i)=><div key={i} style={{display:"flex",gap:4}}>{(["xMm","yMm"] as const).map(k=><label key={k} style={{flex:1,minWidth:0}}>{i+1} {k==="xMm"?"X":"Y"}<input type="number" step="any" aria-label={`Vertex ${i+1} ${k}`} style={{width:"100%"}} value={v[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,vertices:(p.vertices??[]).map((q,j)=>j===i?{...q,[k]:n}:q)}));}}/></label>)}</div>)}
+      <button type="button" onClick={()=>setSketchOpen(true)}>Draw outline in XY sketch</button>
+      <small>Use the Polygon tool to add vertices and close the outline. Coordinates are editable here.</small>
+     </fieldset>}
      <fieldset style={{display:"grid",gap:8,border:"1px solid #aebdca"}}><legend>Additional through-holes</legend>
       {(draft.holes??[]).map((h,i)=><div key={h.id} style={{display:"grid",gap:4,borderBottom:"1px solid #cbd5df",paddingBottom:8}}>
        <strong>Hole {i+1}</strong>
