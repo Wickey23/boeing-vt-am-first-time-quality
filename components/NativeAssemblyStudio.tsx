@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import dynamic from "next/dynamic";
-import {Box,Boxes,FolderOpen,Save,Download,RefreshCw,ListTree,Move3d} from "lucide-react";
+import {Box,Boxes,FolderOpen,Save,Download,RefreshCw,ListTree,Move} from "lucide-react";
 import {CadDocumentHeader,CadDocumentTabs} from "./CadDocumentChrome";
 import {DEFAULT_CAD_PART,readCadDocument,validateCadPart,type CadPart} from "@/lib/native-cad-part";
 import {EMPTY_ASSEMBLY,ASSEMBLY_MAX_COMPONENTS,readAssembly,moveAssemblyComponent,prepareAssembly,type AssemblyDocument} from "@/lib/native-cad-assembly";
@@ -57,13 +57,13 @@ export default function NativeAssemblyStudio(){
   catch(e){setPrepared(null);setError(e instanceof Error?e.message:"Assembly screening failed.");}
  }
  return <main className="cadDoc">
-  <CadDocumentHeader name={doc.name} kind="assembly" leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
+  <CadDocumentHeader name={doc.name} kind="assembly" dirty={JSON.stringify(doc)!==savedSnapshot} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
   <nav className="cadCommandBar" aria-label="Assembly commands">
    <button style={button} onClick={()=>partInput.current?.click()} disabled={doc.components.length>=ASSEMBLY_MAX_COMPONENTS}><Boxes size={16}/>Insert editable part</button>
    <button style={button} onClick={()=>add({...DEFAULT_CAD_PART,name:"Example block"})} disabled={doc.components.length>=ASSEMBLY_MAX_COMPONENTS}><Box size={16}/>Insert example block</button><span className="cadCommandDivider"/>
    <button style={button} onClick={()=>assemblyInput.current?.click()}><FolderOpen size={15}/>Open assembly</button><button style={button} onClick={save}><Save size={15}/>Save assembly</button>
    <button style={button} onClick={()=>download("orientai-assembly.json",doc)}><Download size={15}/>Export assembly</button><span className="cadCommandDivider"/>
-   <button style={button} onClick={screen} disabled={!doc.components.length}><RefreshCw size={15}/>Regenerate and screen</button>
+   <button className="cadPrimary" style={button} onClick={screen} disabled={!doc.components.length}><RefreshCw size={15}/>Regenerate and screen</button>
    <input hidden type="file" accept=".json,application/json" ref={partInput} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void importPart(f);}}/>
    <input hidden type="file" accept=".json,application/json" ref={assemblyInput} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void importAssembly(f);}}/>
   </nav>
@@ -75,7 +75,7 @@ export default function NativeAssemblyStudio(){
     {doc.components.map(c=><button key={c.id} aria-pressed={c.id===selected} style={{...button,display:"block",width:"100%",marginBottom:5,textAlign:"left",background:c.id===selected?"#c8deed":"#f4f7fa"}} onClick={()=>setSelected(c.id)}>{c.fixed?"Fixed · ":""}{c.name}</button>)}
     {component&&<><button style={button} disabled={constrained||referenced} title={constrained||referenced?"Remove dependent mates first":undefined} onClick={()=>setDoc(p=>({...p,components:p.components.map(c=>c.id===component.id?{...c,fixed:!c.fixed}:c)}))}>{component.fixed?"Unlock component":"Fix component"}</button> <button style={button} onClick={()=>{if(window.confirm("Remove this component instance and all associated mates?")){setDoc(p=>({...p,components:p.components.filter(c=>c.id!==component.id),mates:p.mates?.filter(m=>m.movingId!==component.id&&m.referenceId!==component.id)}));setSelected(null);}}}>Remove</button></>}
     <h2 className="cadPanelHeading" style={{marginTop:20}}>Mate features ({doc.mates?.length??0})</h2>
-    {(doc.mates??[]).map(m=><button type="button" className="cadFeatureRow" key={m.id} onClick={()=>{setSelected(m.movingId);setRightOpen(true);}}><Move3d size={15}/>{m.kind==="point"?"Coincident":"Axial frame"} · {doc.components.find(c=>c.id===m.movingId)?.name}</button>)}
+    {(doc.mates??[]).map(m=><button type="button" className="cadFeatureRow" key={m.id} onClick={()=>{setSelected(m.movingId);setRightOpen(true);}}><Move size={15}/>{m.kind==="point"?"Coincident":"Axial frame"} · {doc.components.find(c=>c.id===m.movingId)?.name}</button>)}
    </aside>
    <section aria-label="Assembly graphics viewport" className="cadCanvas">
     {current?<ViewerErrorBoundary><AssemblyViewport prepared={current} selected={selected} onSelect={setSelected}/></ViewerErrorBoundary>:<div style={{display:"grid",placeItems:"center",height:"100%",padding:20,textAlign:"center"}}>{doc.components.length?"Regenerate and screen to display the current placement. Previous results have been withheld.":"Insert an editable part or example block to begin."}</div>}
