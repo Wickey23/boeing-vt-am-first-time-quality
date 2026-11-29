@@ -21,6 +21,8 @@ import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-fea
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
 const KEY="orientai-native-part-v1";
+type FeatureFocus="cad-profile"|"cad-holes"|"cad-surface"|"cad-corners"|"cad-patterns";
+const featureTitles:Record<FeatureFocus,string>={"cad-profile":"Base feature","cad-holes":"Hole","cad-surface":"Boss / pocket","cad-corners":"Fillet / chamfer","cad-patterns":"Pattern"};
 export default function NativePartStudio(){
  const a=useAnalysis(),router=useRouter();
  const [history,setHistory]=useState<CadPart[]>([DEFAULT_CAD_PART]),[index,setIndex]=useState(0);
@@ -30,7 +32,19 @@ export default function NativePartStudio(){
  const [sketchOpen,setSketchOpen]=useState(false);
  const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
  const [savedSnapshot,setSavedSnapshot]=useState(JSON.stringify(cadDocument([DEFAULT_CAD_PART],0)));
- function focusFeature(id:string){setRightOpen(true);requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:"start",behavior:"smooth"}));}
+ const [focus,setFocus]=useState<FeatureFocus|null>(null);
+ const [featureSession,setFeatureSession]=useState<{draft:CadPart;preview:boolean;sketch:boolean}|null>(null);
+ function focusFeature(id:FeatureFocus){
+  setFeatureSession(session=>session??{draft,preview:previewDraft,sketch:sketchOpen});
+  setFocus(id);setRightOpen(true);setPreviewDraft(true);
+  requestAnimationFrame(()=>document.getElementById("cad-feature-inspector")?.scrollTo({top:0}));
+ }
+ function closeFocus(){setFocus(null);setFeatureSession(null);}
+ function cancelFocus(){
+  if(featureSession){setDraft(featureSession.draft);setPreviewDraft(featureSession.preview);setSketchOpen(featureSession.sketch);}
+  closeFocus();setError("");setNotice("Focused edits cancelled. Earlier draft changes retained.");
+ }
+ const show=(id:FeatureFocus)=>focus===null||focus===id;
  const importInput=useRef<HTMLInputElement>(null);
  const [previewError,setPreviewError]=useState("");
  const [meshResult,setMeshResult]=useState<{part:CadPart;verification:CadMeshVerification}|null>(null);
@@ -75,13 +89,13 @@ export default function NativePartStudio(){
   }
  }
  function apply(){
-  try{const p=validateCadPart(draft);verifiedCadExport(p);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);setError("");setNotice("Feature regenerated.");}
+  try{const p=validateCadPart(draft);verifiedCadExport(p);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);closeFocus();setError("");setNotice("Feature regenerated.");}
   catch(e){setError(e instanceof Error?e.message:"Invalid feature.");}
  }
- function move(i:number){setIndex(i);setDraft(history[i]);setPreviewDraft(false);setError("");setNotice("");}
+ function move(i:number){closeFocus();setIndex(i);setDraft(history[i]);setPreviewDraft(false);setError("");setNotice("");}
  async function openDocument(file:File){
   if(!window.confirm("Open this editable part and replace the current Part Studio document?"))return;
-  try{if(file.size>1024*1024)throw Error("CAD document exceeds 1 MB.");const d=readCadDocument(JSON.parse(await file.text()));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);setPreviewDraft(false);setError("");setNotice("Editable CAD document opened.");}
+  try{if(file.size>1024*1024)throw Error("CAD document exceeds 1 MB.");const d=readCadDocument(JSON.parse(await file.text()));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);setPreviewDraft(false);closeFocus();setError("");setNotice("Editable CAD document opened.");}
   catch(e){setError(e instanceof Error?e.message:"Cannot open CAD document.");}
  }
  function download(name:string,data:string,type:string){
@@ -108,7 +122,8 @@ export default function NativePartStudio(){
    <button type="button" onClick={()=>{changeProfile("sweep");focusFeature("cad-profile");}}><CornerUpRight size={16}/>Sweep</button>
    <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>focusFeature("cad-holes")}><CircleDot size={16}/>Hole</button>
    <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>focusFeature("cad-surface")}><Layers size={16}/>Boss / pocket</button>
-   <button type="button" disabled={draft.profile!=="rectangle"} onClick={()=>focusFeature("cad-corners")}><Box size={16}/>Fillet / chamfer</button><span className="cadCommandDivider"/>
+   <button type="button" disabled={draft.profile!=="rectangle"} onClick={()=>focusFeature("cad-corners")}><Box size={16}/>Fillet / chamfer</button>
+   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>focusFeature("cad-patterns")}><Layers size={16}/>Pattern</button><span className="cadCommandDivider"/>
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}><Undo2 size={15}/>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}><Redo2 size={15}/>Redo</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>{try{const snapshot=JSON.stringify(cadDocument(history,index));localStorage.setItem(KEY,snapshot);setSavedSnapshot(snapshot);setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}><Save size={15}/>Save part</button>
@@ -137,24 +152,25 @@ export default function NativePartStudio(){
     {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
     </>}
    </section>
-   <section aria-label="Feature properties" className="cadInspector">
-    <h2 className="cadPanelHeading">Feature properties</h2>
+   <section id="cad-feature-inspector" aria-label="Feature properties" className="cadInspector">
+    <h2 className="cadPanelHeading">{focus?featureTitles[focus]:"Feature properties"}</h2>
+    {focus&&<div className="cadFocusContext"><span>Focused feature · draft preview</span><button type="button" onClick={closeFocus}>All properties</button></div>}
     <form onSubmit={e=>{e.preventDefault();apply();}} style={{display:"grid",gap:12}}>
-     <label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>
-     <label id="cad-profile">Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option><option value="loft">Loft (parallel sections)</option><option value="sweep">Sweep (circular section)</option></select></label>
+     {!focus&&<label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>}
+     {show("cad-profile")&&<label id="cad-profile">Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option><option value="loft">Loft (parallel sections)</option><option value="sweep">Sweep (circular section)</option></select></label>}
      {draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"&&<>
-     {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>{const n=Number(e.target.value);if(key==="holeDiameterMm"&&n===0&&draft.holeDiameterMm>0)deleteFeature("center");else setDraft(p=>({...p,[key]:n}));}}/></label>)}
-     {draft.profile==="rectangle"&&<fieldset id="cad-corners" style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Vertical edge treatment</legend>
+     {([...(draft.profile==="rectangle"?[["widthMm","Width (mm)"],["lengthMm","Length (mm)"]]:draft.profile==="circle"?[["diameterMm","Diameter (mm)"]]:[]),["depthMm","Extrusion depth (mm)"],["holeDiameterMm","Centered hole diameter (mm)"]] as const).filter(([key])=>show(key==="holeDiameterMm"?"cad-holes":"cad-profile")).map(([key,label])=><label key={key}>{label}<input style={{width:"100%"}} type="number" step="any" min={key==="holeDiameterMm"?0:.1} max={2000} value={draft[key as "widthMm"|"lengthMm"|"diameterMm"|"depthMm"|"holeDiameterMm"]} onChange={e=>{const n=Number(e.target.value);if(key==="holeDiameterMm"&&n===0&&draft.holeDiameterMm>0)deleteFeature("center");else setDraft(p=>({...p,[key]:n}));}}/></label>)}
+     {draft.profile==="rectangle"&&show("cad-corners")&&<fieldset id="cad-corners" style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Vertical edge treatment</legend>
       <label>Corner treatment<select style={{width:"100%"}} value={draft.corner?.kind??"none"} onChange={e=>{const kind=e.target.value as CadCorner["kind"];setDraft(p=>({...p,corner:{kind,sizeMm:kind==="none"?0:Math.min(2,Math.min(p.widthMm,p.lengthMm)/4)}}));setPreviewDraft(true);}}><option value="none">Square corners</option><option value="fillet">Round all four corners</option><option value="chamfer">Chamfer all four corners</option></select></label>
       {draft.corner&&draft.corner.kind!=="none"&&<label>{draft.corner.kind==="fillet"?"Corner radius (mm)":"Chamfer setback (mm)"}<input aria-label="Corner treatment size" style={{width:"100%"}} type="number" min={.1} step="any" value={draft.corner.sizeMm} onChange={e=>{const sizeMm=Number(e.target.value);setDraft(p=>({...p,corner:{kind:p.corner?.kind??"fillet",sizeMm}}));setPreviewDraft(true);}}/></label>}
       <small>Changes the four vertical edges along the entire extrusion. Top and bottom edge rounding is not supported.</small>
      </fieldset>}
-     {draft.profile==="polygon"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Outline vertices (mm)</legend>
+     {draft.profile==="polygon"&&show("cad-profile")&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Outline vertices (mm)</legend>
       {(draft.vertices??[]).map((v,i)=><div key={i} style={{display:"flex",gap:4}}>{(["xMm","yMm"] as const).map(k=><label key={k} style={{flex:1,minWidth:0}}>{i+1} {k==="xMm"?"X":"Y"}<input type="number" step="any" aria-label={`Vertex ${i+1} ${k}`} style={{width:"100%"}} value={v[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,vertices:(p.vertices??[]).map((q,j)=>j===i?{...q,[k]:n}:q)}));}}/></label>)}</div>)}
       <button type="button" onClick={()=>setSketchOpen(true)}>Draw outline in XY sketch</button>
       <small>Use the Polygon tool to add vertices and close the outline. Coordinates are editable here.</small>
      </fieldset>}
-     <fieldset id="cad-holes" style={{display:"grid",gap:8,border:"1px solid #aebdca"}}><legend>Additional through-holes</legend>
+     {show("cad-holes")&&<fieldset id="cad-holes" style={{display:"grid",gap:8,border:"1px solid #aebdca"}}><legend>Additional through-holes</legend>
       {(draft.holes??[]).map((h,i)=><div key={h.id} style={{display:"grid",gap:4,borderBottom:"1px solid #cbd5df",paddingBottom:8}}>
        <strong>Hole {i+1}</strong>
        {(["xMm","yMm","diameterMm"] as const).map(k=><label key={k}>{k==="xMm"?"X center (mm)":k==="yMm"?"Y center (mm)":"Diameter (mm)"}<input aria-label={`Hole ${i+1} ${k}`} type="number" step="any" style={{width:"100%"}} value={h[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,holes:(p.holes??[]).map(v=>v.id===h.id?{...v,[k]:n}:v)}));}}/></label>)}
@@ -162,8 +178,8 @@ export default function NativePartStudio(){
       </div>)}
       <button type="button" disabled={(draft.holes??[]).length>=32} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,holes:[...(p.holes??[]),{id,xMm:0,yMm:0,diameterMm:Math.min(5,(p.profile==="rectangle"?Math.min(p.widthMm,p.lengthMm):p.diameterMm)/4)}]}));}}>Add positioned hole</button>
       <small>Each hole must fit entirely inside the profile without touching any other hole. Adjust coordinates before regeneration.</small>
-     </fieldset>
-     <fieldset id="cad-surface" style={{display:"grid",gap:8,border:"1px solid #aebdca"}}><legend>Top-face features</legend>
+     </fieldset>}
+     {show("cad-surface")&&<fieldset id="cad-surface" style={{display:"grid",gap:8,border:"1px solid #aebdca"}}><legend>Top-face features</legend>
       {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id} style={{display:"grid",gap:4,borderBottom:"1px solid #cbd5df",paddingBottom:8}}>
        <strong>{f.kind==="boss"?"Additive boss":"Blind pocket"} {i+1}</strong>
        {(["xMm","yMm","diameterMm","heightMm"] as const).map(k=><label key={k}>{k==="xMm"?"X center (mm)":k==="yMm"?"Y center (mm)":k==="diameterMm"?"Diameter (mm)":f.kind==="boss"?"Height (mm)":"Cut depth (mm)"}<input aria-label={`Surface feature ${i+1} ${k}`} type="number" step="any" style={{width:"100%"}} value={f[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,surfaceFeatures:(p.surfaceFeatures??[]).map(v=>v.id===f.id?{...v,[k]:n}:v)}));}}/></label>)}
@@ -171,25 +187,25 @@ export default function NativePartStudio(){
       </div>)}
       {(["boss","pocket"] as const).map(kind=><button key={kind} type="button" disabled={(draft.surfaceFeatures??[]).length>=16} onClick={()=>{const id=crypto.randomUUID();setDraft(p=>({...p,surfaceFeatures:[...(p.surfaceFeatures??[]),{id,kind,xMm:0,yMm:0,diameterMm:5,heightMm:kind==="boss"?4:p.depthMm/2}]}));}}>{kind==="boss"?"Add circular boss":"Add blind pocket"}</button>)}
       <small>Features are anchored to the base top face and cannot overlap other features. Pockets must leave a solid floor.</small>
-     </fieldset>
-     <CadPatternEditor part={draft} onChange={patterns=>{setDraft(p=>({...p,patterns,suppressedIds:(p.suppressedIds??[]).filter(id=>!(p.patterns??[]).some(x=>x.id===id)||patterns.some(x=>x.id===id))}));setPreviewDraft(true);}}/>
+     </fieldset>}
+     {show("cad-patterns")&&<div id="cad-patterns"><CadPatternEditor part={draft} onChange={patterns=>{setDraft(p=>({...p,patterns,suppressedIds:(p.suppressedIds??[]).filter(id=>!(p.patterns??[]).some(x=>x.id===id)||patterns.some(x=>x.id===id))}));setPreviewDraft(true);}}/></div>}
      </>}
-     {draft.profile==="revolve"&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Radial section (R, Z in mm)</legend>
+     {draft.profile==="revolve"&&show("cad-profile")&&<fieldset style={{display:"grid",gap:6,border:"1px solid #aebdca"}}><legend>Radial section (R, Z in mm)</legend>
       <small>Enter the closed section boundary in order. Radius zero touches the axis. Do not repeat the first vertex.</small>
       {(draft.vertices??[]).map((v,i)=><div key={i} style={{display:"flex",gap:4,alignItems:"end"}}>{(["xMm","yMm"] as const).map(k=><label key={k} style={{flex:1,minWidth:0}}>{i+1} {k==="xMm"?"R":"Z"}<input type="number" min={0} max={1000} step="any" aria-label={`Revolve vertex ${i+1} ${k==="xMm"?"radius":"Z"}`} style={{width:"100%"}} value={v[k]} onChange={e=>{const n=Number(e.target.value);setDraft(p=>({...p,vertices:(p.vertices??[]).map((q,j)=>j===i?{...q,[k]:n}:q)}));setPreviewDraft(true);}}/></label>)}<button type="button" disabled={(draft.vertices??[]).length<=3} onClick={()=>setDraft(p=>({...p,vertices:(p.vertices??[]).filter((_,j)=>j!==i)}))}>Remove</button></div>)}
       <button type="button" disabled={(draft.vertices??[]).length>=64} onClick={()=>setDraft(p=>({...p,vertices:[...(p.vertices??[]),{xMm:0,yMm:0}]}))}>Add radial vertex</button>
       <button type="button" onClick={()=>setDraft(p=>({...p,vertices:REVOLVE_EXAMPLE.map(v=>({...v}))}))}>Stepped shaft example</button>
       <small>Full 360° revolution only. Planar holes, bosses, pockets and patterns are unavailable in this mode; describe the bore or steps directly in the radial section.</small>
      </fieldset>}
-     {draft.profile==="loft"&&draft.loft&&<CadLoftEditor loft={draft.loft} onChange={loft=>{setDraft(p=>({...p,loft}));setPreviewDraft(true);}}/>}
-     {draft.profile==="sweep"&&draft.sweep&&<CadSweepEditor sweep={draft.sweep} onChange={sweep=>{setDraft(p=>({...p,sweep}));setPreviewDraft(true);}}/>}
-     <div className="cadInspectorActions"><button style={buttonStyle} disabled={!dirty} type="submit">Regenerate part</button>
-     {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);}}>Discard edits</button></>}</div>
+     {draft.profile==="loft"&&draft.loft&&show("cad-profile")&&<CadLoftEditor loft={draft.loft} onChange={loft=>{setDraft(p=>({...p,loft}));setPreviewDraft(true);}}/>}
+     {draft.profile==="sweep"&&draft.sweep&&show("cad-profile")&&<CadSweepEditor sweep={draft.sweep} onChange={sweep=>{setDraft(p=>({...p,sweep}));setPreviewDraft(true);}}/>}
+     <div className="cadInspectorActions"><button style={buttonStyle} disabled={!dirty} type="submit">{focus?"Apply feature":"Regenerate part"}</button>{focus&&<button type="button" onClick={cancelFocus}>Cancel focused edits</button>}
+     {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);closeFocus();}}>Discard edits</button></>}</div>
     </form>
-    <p style={{fontSize:12}}>Zero hole diameter disables the hole. All dimensions are millimeters. This first CAD implementation generates tessellated solid geometry, not a precise B-rep or STEP model.</p>
+    {!focus&&<p style={{fontSize:12}}>Zero hole diameter disables the hole. All dimensions are millimeters. This first CAD implementation generates tessellated solid geometry, not a precise B-rep or STEP model.</p>}
     {dirty&&<p role="status">Unapplied changes. Regenerate before export or analysis.</p>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-    <CadAssistant current={draft} onDraft={part=>{setDraft(part);setPreviewDraft(true);setNotice("Proposal loaded. Review the draft preview and regenerate to apply.");setError("");}}/>
+    {!focus&&<details className="cadEvidence"><summary>AI design assistant</summary><CadAssistant current={draft} onDraft={part=>{setDraft(part);setPreviewDraft(true);setNotice("Proposal loaded. Review the draft preview and regenerate to apply.");setError("");}}/></details>}
    </section>
   </div>
   <CadDocumentTabs kind="part" dirty={unsaved} status={dirty?"Uncommitted draft":unsaved?"Committed · not saved":`Revision ${index+1} · ${meshResult?.part===current?"Geometry checked":"Review geometry"}`}/>
