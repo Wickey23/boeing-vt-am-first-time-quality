@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState} from "react";
 import {Box,SquarePen,ArrowUpFromLine,RotateCw,CircleDot,Layers,CornerUpRight,Undo2,Redo2,Save,FolderOpen,Download,Boxes,Activity,ListTree} from "lucide-react";
 import CadPartCommandBar from "./CadPartCommandBar";
+import CadFeatureActions from "./CadFeatureActions";
+import {FEATURE_TITLES as featureTitles,beginFeatureSession,featureSessionChanged,cancelFeatureSession,commitFeatureDraft,hasDraftChanges,type FeatureFocus,type FeatureSession} from "@/lib/cad-feature-session";
 import {CadDocumentHeader,CadDocumentTabs} from "./CadDocumentChrome";
 import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
@@ -20,8 +22,6 @@ import {REVOLVE_EXAMPLE} from "@/lib/cad-revolve";
 import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
 import CadSelectionViewport from "./CadSelectionViewport";
 const KEY="orientai-native-part-v1";
-type FeatureFocus="cad-profile"|"cad-holes"|"cad-surface"|"cad-corners"|"cad-patterns";
-const featureTitles:Record<FeatureFocus,string>={"cad-profile":"Base feature","cad-holes":"Hole","cad-surface":"Boss / pocket","cad-corners":"Fillet / chamfer","cad-patterns":"Pattern"};
 export default function NativePartStudio(){
  const a=useAnalysis(),router=useRouter();
  const [history,setHistory]=useState<CadPart[]>([DEFAULT_CAD_PART]),[index,setIndex]=useState(0);
@@ -31,16 +31,20 @@ export default function NativePartStudio(){
  const [sketchOpen,setSketchOpen]=useState(false);
  const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
  const [savedSnapshot,setSavedSnapshot]=useState(JSON.stringify(cadDocument([DEFAULT_CAD_PART],0)));
- const [focus,setFocus]=useState<FeatureFocus|null>(null);
- const [featureSession,setFeatureSession]=useState<{draft:CadPart;preview:boolean;sketch:boolean}|null>(null);
- function focusFeature(id:FeatureFocus){
-  setFeatureSession(session=>session??{draft,preview:previewDraft,sketch:sketchOpen});
-  setFocus(id);setRightOpen(true);setPreviewDraft(true);
+ const [featureSession,setFeatureSession]=useState<FeatureSession|null>(null);
+ const focus=featureSession?.id??null;
+ function focusFeature(id:FeatureFocus,profile?:CadPart["profile"]){
+  const switching=focus!==id||(profile!==undefined&&profile!==draft.profile);
+  if(switching&&featureSessionChanged(featureSession,draft)&&!window.confirm("Keep the current feature edits in the draft and switch tools? They will remain uncommitted."))return;
+  const baseline={draft,preview:previewDraft,sketch:sketchOpen};
+  if(profile!==undefined&&!changeProfile(profile))return;
+  if(switching||!featureSession)setFeatureSession(beginFeatureSession(id,baseline));
+  setRightOpen(true);setPreviewDraft(true);setError("");
   requestAnimationFrame(()=>document.getElementById("cad-feature-inspector")?.scrollTo({top:0}));
  }
- function closeFocus(){setFocus(null);setFeatureSession(null);}
+ function closeFocus(){setFeatureSession(null);}
  function cancelFocus(){
-  if(featureSession){setDraft(featureSession.draft);setPreviewDraft(featureSession.preview);setSketchOpen(featureSession.sketch);}
+  if(featureSession){const baseline=cancelFeatureSession(featureSession);setDraft(baseline.draft);setPreviewDraft(baseline.preview);setSketchOpen(baseline.sketch);}
   closeFocus();setError("");setNotice("Focused edits cancelled. Earlier draft changes retained.");
  }
  const show=(id:FeatureFocus)=>focus===null||focus===id;
@@ -48,7 +52,7 @@ export default function NativePartStudio(){
  const [previewError,setPreviewError]=useState("");
  const [meshResult,setMeshResult]=useState<{part:CadPart;verification:CadMeshVerification}|null>(null);
  const current=history[index];
- const dirty=JSON.stringify(current)!==JSON.stringify(draft);
+ const dirty=hasDraftChanges(current,draft);
  const unsaved=dirty||JSON.stringify(cadDocument(history,index))!==savedSnapshot;
  const previewing=dirty&&previewDraft;
  const displayedPart=previewing?draft:current;
@@ -66,31 +70,32 @@ export default function NativePartStudio(){
   try{const result=verifiedCadExport(displayedPart);const next=URL.createObjectURL(new Blob([result.stl],{type:"model/stl"}));setUrl(next);setMeshResult({part:displayedPart,verification:result.verification});setPreviewError("");return()=>URL.revokeObjectURL(next); }
   catch(e){setUrl(undefined);setMeshResult(null);setPreviewError(e instanceof Error?e.message:"Cannot render part.");}
  },[displayedPart]);
- function changeProfile(profile:CadPart["profile"]){
-  if(profile===draft.profile)return;
-  if(["revolve","loft","sweep"].includes(draft.profile)&&!window.confirm("Replace the current base feature with a different modeling method? The committed revision remains unchanged until regeneration."))return;
+ function changeProfile(profile:CadPart["profile"]):boolean{
+  if(profile===draft.profile)return true;
+  if(["revolve","loft","sweep"].includes(draft.profile)&&!window.confirm("Replace the current base feature with a different modeling method? The committed revision remains unchanged until regeneration."))return false;
   if(profile==="sweep"){
-   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Sweep uses a circular section along a path. Replace planar features in the draft?"))return;
+   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Sweep uses a circular section along a path. Replace planar features in the draft?"))return false;
    setDraft(p=>({...p,profile,sweep:{...SWEEP_EXAMPLE},loft:undefined,corner:undefined,vertices:undefined,holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
-   setSketchOpen(false);setPreviewDraft(true);return;
+   setSketchOpen(false);setPreviewDraft(true);return true;
   }
   if(profile==="loft"){
-   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Loft uses parallel sections rather than planar features. Replace these features in the draft?"))return;
+   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Loft uses parallel sections rather than planar features. Replace these features in the draft?"))return false;
    setDraft(p=>({...p,profile,sweep:undefined,loft:{kind:LOFT_EXAMPLE.kind,sections:LOFT_EXAMPLE.sections.map(v=>({...v}))},corner:undefined,vertices:undefined,holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
-   setSketchOpen(false);setPreviewDraft(true);return;
+   setSketchOpen(false);setPreviewDraft(true);return true;
   }
   if(profile==="revolve"){
-   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Revolve uses a radial section rather than planar features. Replace these features in the draft?"))return;
+   if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Revolve uses a radial section rather than planar features. Replace these features in the draft?"))return false;
    setDraft(p=>({...p,profile,sweep:undefined,loft:undefined,corner:undefined,vertices:REVOLVE_EXAMPLE.map(v=>({...v})),holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
    setSketchOpen(false);setPreviewDraft(true);
   }else{
    setDraft(p=>({...p,profile,sweep:undefined,loft:undefined,...(profile!=="rectangle"?{corner:undefined}:{}),...(p.profile==="revolve"?{vertices:undefined}:{})}));
    setPreviewDraft(true);
   }
+  return true;
  }
  function apply(){
   if(!dirty)return;
-  try{const p=validateCadPart(draft);verifiedCadExport(p);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);closeFocus();setError("");setNotice("Feature regenerated.");}
+  try{const result=commitFeatureDraft(history,index,draft,validateCadPart,verifiedCadExport);if(!result)return;setHistory(result.history);setIndex(result.index);setDraft(result.part);setPreviewDraft(false);closeFocus();setError("");setNotice("Feature regenerated.");}
   catch(e){setError(e instanceof Error?e.message:"Invalid feature.");}
  }
  function move(i:number){closeFocus();setIndex(i);setDraft(history[i]);setPreviewDraft(false);setError("");setNotice("");}
@@ -118,10 +123,10 @@ export default function NativePartStudio(){
   <CadPartCommandBar bindings={{
    regenerate:{run:apply,disabled:!dirty},
    sketch:{run:()=>setSketchOpen(v=>!v),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:sketchOpen,label:sketchOpen?"3D workspace":"Edit XY sketch"},
-   extrude:{run:()=>{if(["revolve","loft","sweep"].includes(draft.profile))changeProfile("rectangle");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&!["revolve","loft","sweep"].includes(draft.profile)},
-   revolve:{run:()=>{changeProfile("revolve");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&draft.profile==="revolve"},
-   loft:{run:()=>{changeProfile("loft");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&draft.profile==="loft"},
-   sweep:{run:()=>{changeProfile("sweep");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&draft.profile==="sweep"},
+   extrude:{run:()=>focusFeature("cad-profile",["revolve","loft","sweep"].includes(draft.profile)?"rectangle":undefined),pressed:focus==="cad-profile"&&!["revolve","loft","sweep"].includes(draft.profile)},
+   revolve:{run:()=>focusFeature("cad-profile","revolve"),pressed:focus==="cad-profile"&&draft.profile==="revolve"},
+   loft:{run:()=>focusFeature("cad-profile","loft"),pressed:focus==="cad-profile"&&draft.profile==="loft"},
+   sweep:{run:()=>focusFeature("cad-profile","sweep"),pressed:focus==="cad-profile"&&draft.profile==="sweep"},
    hole:{run:()=>focusFeature("cad-holes"),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:focus==="cad-holes"},
    surface:{run:()=>focusFeature("cad-surface"),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:focus==="cad-surface"},
    corners:{run:()=>focusFeature("cad-corners"),disabled:draft.profile!=="rectangle",pressed:focus==="cad-corners"},
@@ -157,7 +162,7 @@ export default function NativePartStudio(){
    </section>
    <section id="cad-feature-inspector" aria-label="Feature properties" className="cadInspector">
     <h2 className="cadPanelHeading">{focus?featureTitles[focus]:"Feature properties"}</h2>
-    {focus&&<div className="cadFocusContext"><span>Focused feature · {previewing?"draft preview":"review parameters"}</span><button type="button" onClick={closeFocus}>All properties</button><small>Apply commits the entire reviewed draft. Cancel restores the draft from before focused editing began.</small></div>}
+    {focus&&<div className="cadFocusContext"><span>Focused feature · {previewing?"draft preview":"review parameters"}</span><button type="button" onClick={()=>{if(!featureSessionChanged(featureSession,draft)||window.confirm("Keep focused edits in the uncommitted draft and return to all properties?"))closeFocus();}}>All properties</button><small>Apply commits the entire reviewed draft. Cancel restores the draft from before focused editing began.</small></div>}
     <form onSubmit={e=>{e.preventDefault();apply();}} style={{display:"grid",gap:12}}>
      {!focus&&<label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>}
      {show("cad-profile")&&<label id="cad-profile">Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option><option value="loft">Loft (parallel sections)</option><option value="sweep">Sweep (circular section)</option></select></label>}
@@ -202,8 +207,7 @@ export default function NativePartStudio(){
      </fieldset>}
      {draft.profile==="loft"&&draft.loft&&show("cad-profile")&&<CadLoftEditor loft={draft.loft} onChange={loft=>{setDraft(p=>({...p,loft}));setPreviewDraft(true);}}/>}
      {draft.profile==="sweep"&&draft.sweep&&show("cad-profile")&&<CadSweepEditor sweep={draft.sweep} onChange={sweep=>{setDraft(p=>({...p,sweep}));setPreviewDraft(true);}}/>}
-     <div className="cadInspectorActions"><button style={buttonStyle} disabled={!dirty} type="submit">{focus?"Apply feature":"Regenerate part"}</button>{focus&&<button type="button" onClick={cancelFocus}>Cancel focused edits</button>}
-     {dirty&&<><button type="button" style={buttonStyle} aria-pressed={previewing} onClick={()=>setPreviewDraft(v=>!v)}>{previewing?"Show committed revision":"Preview draft in 3D"}</button><button type="button" style={buttonStyle} onClick={()=>{setDraft(current);setPreviewDraft(false);closeFocus();}}>Discard edits</button></>}</div>
+     <CadFeatureActions focus={focus} dirty={dirty} previewing={previewing} previewState={!previewing?"committed":meshResult?.part===draft?"valid":previewError?"invalid":"pending"} onCancel={cancelFocus} onPreview={()=>setPreviewDraft(v=>!v)} onDiscard={()=>{if(!window.confirm("Discard all uncommitted draft changes?"))return;setDraft(current);setPreviewDraft(false);closeFocus();setError("");}}/>
     </form>
     {!focus&&<p style={{fontSize:12}}>Zero hole diameter disables the hole. All dimensions are millimeters. This first CAD implementation generates tessellated solid geometry, not a precise B-rep or STEP model.</p>}
     {dirty&&<p role="status">Unapplied changes. Regenerate before export or analysis.</p>}

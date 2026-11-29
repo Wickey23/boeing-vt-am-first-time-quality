@@ -99,3 +99,28 @@ test("Part Studio exposes revision-scoped mesh selection filters",async({page})=
  await expect(controls.getByRole("button",{name:"Clear selection"})).toBeDisabled();
  await expect(page.getByText("Click to toggle mesh entities.",{exact:false})).toBeVisible();
 });
+
+test("switching feature tools establishes a separate cancel baseline",async({page})=>{
+ await page.goto("/cad");
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ const properties=page.getByRole("region",{name:"Feature properties"});
+ await toolbar.getByRole("button",{name:"Hole",exact:true}).click();
+ await properties.getByLabel("Centered hole diameter (mm)",{exact:true}).fill("4");
+ page.once("dialog",dialog=>dialog.accept());
+ await toolbar.getByRole("button",{name:"Extrude",exact:true}).click();
+ await properties.getByLabel("Width (mm)",{exact:true}).fill("48");
+ await properties.getByRole("button",{name:"Cancel focused edits"}).click();
+ await expect(properties.getByLabel("Width (mm)",{exact:true})).toHaveValue("40");
+ await expect(properties.getByLabel("Centered hole diameter (mm)",{exact:true})).toHaveValue("4");
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
+});
+test("cancelling a base modeling command restores the original profile",async({page})=>{
+ await page.goto("/cad");
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ const properties=page.getByRole("region",{name:"Feature properties"});
+ await toolbar.getByRole("button",{name:"Revolve",exact:true}).click();
+ await expect(properties.getByLabel("Sketch profile")).toHaveValue("revolve");
+ await properties.getByRole("button",{name:"Cancel focused edits"}).click();
+ await expect(properties.getByLabel("Sketch profile")).toHaveValue("rectangle");
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeDisabled();
+});

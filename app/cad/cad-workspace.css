@@ -52,3 +52,6 @@
 .cadSelectionBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;background:#f6f8fb;color:#29475d;font-size:12px;border-bottom:1px solid #cbd5de}
 .cadSelectionBar label{display:flex;align-items:center;gap:5px}
 .cadSelectionNotice{padding:5px 10px;color:#29475d;background:#eaf3fb;font-size:11px}
+
+.cadFeatureValidation{font-size:11px;padding:6px 8px;border:1px solid #cbd5de;border-radius:4px;color:#29475d;background:#f6f8fb}
+.cadInspectorActions button{display:inline-flex;align-items:center;justify-content:center;gap:5px}
