@@ -69,3 +69,22 @@ test("apply focused feature creates one committed revision and tree reopens edit
  await expect(properties.getByLabel("Centered hole diameter (mm)",{exact:true})).toHaveValue("4");
  await expect(properties.getByLabel("Width (mm)",{exact:true})).toHaveCount(0);
 });
+
+test("command search executes the same guarded Part Studio actions",async({page})=>{
+ await page.goto("/cad");
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ const search=toolbar.getByRole("searchbox",{name:"Search CAD commands"});
+ await search.fill("drill");
+ await expect(toolbar.getByRole("button",{name:"Hole",exact:true})).toBeVisible();
+ await search.press("Enter");
+ await expect(search).toHaveValue("");
+ await expect(page.getByRole("region",{name:"Feature properties"}).getByLabel("Centered hole diameter (mm)",{exact:true})).toBeVisible();
+ await search.fill("undo");
+ await expect(toolbar.getByRole("button",{name:"Undo",exact:true})).toBeDisabled();
+ await search.press("Enter");
+ await expect(search).toHaveValue("undo");
+ await search.press("Escape");
+ await expect(search).toHaveValue("");
+ await search.fill("no matching command");
+ await expect(toolbar.getByRole("status")).toHaveText("No matching CAD commands.");
+});

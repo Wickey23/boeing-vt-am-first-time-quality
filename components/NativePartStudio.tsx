@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import dynamic from "next/dynamic";
 import {Box,SquarePen,ArrowUpFromLine,RotateCw,CircleDot,Layers,CornerUpRight,Undo2,Redo2,Save,FolderOpen,Download,Boxes,Activity,ListTree} from "lucide-react";
+import CadPartCommandBar from "./CadPartCommandBar";
 import {CadDocumentHeader,CadDocumentTabs} from "./CadDocumentChrome";
 import {useRouter} from "next/navigation";
 import {useAnalysis} from "@/components/AnalysisProvider";
@@ -116,27 +117,28 @@ export default function NativePartStudio(){
  const buttonStyle={padding:"7px 12px",border:"1px solid #aebdca",borderRadius:4,background:"#f4f7fa",color:"#29475d"};
  return <main className="cadDoc">
   <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
-  <nav aria-label="Part Studio commands" className="cadCommandBar">
-   <button className="cadPrimary" type="button" disabled={!dirty} onClick={apply}>Regenerate</button><span className="cadCommandDivider"/>
-   <button style={buttonStyle} type="button" disabled={draft.profile==="revolve"||draft.profile==="loft"||draft.profile==="sweep"} aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}><SquarePen size={16}/>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
-   <button type="button" aria-pressed={focus==="cad-profile"&&!["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>{if(["revolve","loft","sweep"].includes(draft.profile))changeProfile("rectangle");focusFeature("cad-profile");}}><ArrowUpFromLine size={16}/>Extrude</button>
-   <button type="button" aria-pressed={focus==="cad-profile"&&draft.profile==="revolve"} onClick={()=>{changeProfile("revolve");focusFeature("cad-profile");}}><RotateCw size={16}/>Revolve</button>
-   <button type="button" aria-pressed={focus==="cad-profile"&&draft.profile==="loft"} onClick={()=>{changeProfile("loft");focusFeature("cad-profile");}}><Layers size={16}/>Loft</button>
-   <button type="button" aria-pressed={focus==="cad-profile"&&draft.profile==="sweep"} onClick={()=>{changeProfile("sweep");focusFeature("cad-profile");}}><CornerUpRight size={16}/>Sweep</button>
-   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} aria-pressed={focus==="cad-holes"} onClick={()=>focusFeature("cad-holes")}><CircleDot size={16}/>Hole</button>
-   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} aria-pressed={focus==="cad-surface"} onClick={()=>focusFeature("cad-surface")}><Layers size={16}/>Boss / pocket</button>
-   <button type="button" disabled={draft.profile!=="rectangle"} aria-pressed={focus==="cad-corners"} onClick={()=>focusFeature("cad-corners")}><Box size={16}/>Fillet / chamfer</button>
-   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} aria-pressed={focus==="cad-patterns"} onClick={()=>focusFeature("cad-patterns")}><Layers size={16}/>Pattern</button><span className="cadCommandDivider"/>
-   <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}><Undo2 size={15}/>Undo</button>
-   <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}><Redo2 size={15}/>Redo</button>
-   <button style={buttonStyle} disabled={dirty} onClick={()=>{try{const snapshot=JSON.stringify(cadDocument(history,index));localStorage.setItem(KEY,snapshot);setSavedSnapshot(snapshot);setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}><Save size={15}/>Save part</button>
-   <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{try{download(cadPartFileName(current),verifiedCadExport(current).stl,"model/stl");}catch(e){setError(e instanceof Error?e.message:"CAD export failed.");}}}><Download size={15}/>Export STL</button>
-   <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json")}>Export editable part</button>
-   <button style={buttonStyle} onClick={()=>importInput.current?.click()}><FolderOpen size={15}/>Open editable part</button>
+  <CadPartCommandBar bindings={{
+   regenerate:{run:apply,disabled:!dirty},
+   sketch:{run:()=>setSketchOpen(v=>!v),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:sketchOpen,label:sketchOpen?"3D workspace":"Edit XY sketch"},
+   extrude:{run:()=>{if(["revolve","loft","sweep"].includes(draft.profile))changeProfile("rectangle");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&!["revolve","loft","sweep"].includes(draft.profile)},
+   revolve:{run:()=>{changeProfile("revolve");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&draft.profile==="revolve"},
+   loft:{run:()=>{changeProfile("loft");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&draft.profile==="loft"},
+   sweep:{run:()=>{changeProfile("sweep");focusFeature("cad-profile");},pressed:focus==="cad-profile"&&draft.profile==="sweep"},
+   hole:{run:()=>focusFeature("cad-holes"),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:focus==="cad-holes"},
+   surface:{run:()=>focusFeature("cad-surface"),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:focus==="cad-surface"},
+   corners:{run:()=>focusFeature("cad-corners"),disabled:draft.profile!=="rectangle",pressed:focus==="cad-corners"},
+   pattern:{run:()=>focusFeature("cad-patterns"),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:focus==="cad-patterns"},
+   undo:{run:()=>move(index-1),disabled:dirty||index===0},
+   redo:{run:()=>move(index+1),disabled:dirty||index===history.length-1},
+   save:{run:()=>{try{const snapshot=JSON.stringify(cadDocument(history,index));localStorage.setItem(KEY,snapshot);setSavedSnapshot(snapshot);setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}},disabled:dirty},
+   "export-stl":{run:()=>{try{download(cadPartFileName(current),verifiedCadExport(current).stl,"model/stl");}catch(e){setError(e instanceof Error?e.message:"CAD export failed.");}},disabled:dirty||meshResult?.part!==current},
+   "export-editable":{run:()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json"),disabled:dirty},
+   open:{run:()=>importInput.current?.click()},
+   assembly:{run:()=>{if(unsaved&&!window.confirm("Insert this revision snapshot without saving the Part Studio document?"))return;try{sessionStorage.setItem("orientai-assembly-handoff-v1",JSON.stringify(current));router.push("/cad/assembly");}catch(e){setError(e instanceof Error?e.message:"Assembly handoff failed.");}},disabled:dirty||meshResult?.part!==current},
+   analyze:{run:analyze,disabled:dirty||!a.ready||meshResult?.part!==current}
+  }}>
    <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
-   <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{if(unsaved&&!window.confirm("Insert this revision snapshot without saving the Part Studio document?"))return;try{sessionStorage.setItem("orientai-assembly-handoff-v1",JSON.stringify(current));router.push("/cad/assembly");}catch(e){setError(e instanceof Error?e.message:"Assembly handoff failed.");}}}><Boxes size={15}/>Insert revision into assembly</button>
-   <button style={buttonStyle} disabled={dirty||!a.ready||meshResult?.part!==current} onClick={analyze}><Activity size={15}/>Analyze current revision</button>
-  </nav>
+  </CadPartCommandBar>
   <div className="cadDocBody" data-left={leftOpen} data-right={rightOpen}>
    <aside aria-label="Feature tree" className="cadTree">
     <h2 className="cadPanelHeading"><ListTree size={15}/>Features</h2><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><button className="cadFeatureRow" type="button" onClick={()=>focusFeature("cad-profile")}><SquarePen size={15}/>Sketch 1 · {draft.profile}</button><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-profile")}><Box size={15}/>{draft.profile==="sweep"?"Sweep 1 · "+(draft.sweep?.kind??"path"):draft.profile==="loft"?"Loft 1 · "+(draft.loft?.sections.length??0)+" sections":draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</button>{draft.holeDiameterMm>0&&<div className="cadTreeFeature"><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Centered hole · Ø {draft.holeDiameterMm} mm</button><small>{featureStates.center}</small> {featureToggle("center")}</div>}
