@@ -23,7 +23,7 @@ export default function CadSketchEditor({part,onChange}:{part:CadPart;onChange:(
   return snapSketchPoint({x:(p.x-150)/scale,y:(150-p.y)/scale},grid);
  };
  const preview=hover?{w:2*Math.abs(hover.x)*scale,h:2*Math.abs(hover.y)*scale,r:Math.hypot(hover.x,hover.y)*scale}:null;
- return <section aria-label="Interactive XY sketch" style={{background:"#f6f8fb",padding:10,color:"#29475d",display:"grid",gap:8}}>
+ return <section className="cadSketchCanvas" aria-label="Interactive XY sketch" style={{background:"#f6f8fb",padding:10,color:"#29475d",display:"grid",gap:8}}>
   <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
    <strong>XY sketch</strong>
    {(["rectangle","circle","hole","polygon"] as const).map(t=><button key={t} type="button" aria-pressed={tool===t} onClick={()=>{setTool(t);setHover(null);setError("");setVertices(t==="polygon"&&part.profile==="polygon"?(part.vertices??[]):[]);}}>{t==="hole"?"Centered hole":t==="rectangle"?"Rectangle":t==="polygon"?"Polygon":"Circle"}</button>)}
