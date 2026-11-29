@@ -6,6 +6,7 @@ import {DEFAULT_CAD_PART,readCadDocument,validateCadPart,type CadPart} from "@/l
 import {EMPTY_ASSEMBLY,ASSEMBLY_MAX_COMPONENTS,readAssembly,moveAssemblyComponent,prepareAssembly,type AssemblyDocument} from "@/lib/native-cad-assembly";
 import type {Axis3} from "@/lib/assembly-placement";
 import ViewerErrorBoundary from "./ViewerErrorBoundary";
+import AssemblyMateEditor from "./AssemblyMateEditor";
 const AssemblyViewport=dynamic(()=>import("./AssemblyViewport"),{ssr:false});
 const KEY="orientai-native-assembly-v1",HANDOFF="orientai-assembly-handoff-v1";
 const button={padding:"7px 12px",border:"1px solid #aebdca",borderRadius:4,background:"#f4f7fa",color:"#29475d"};
@@ -16,6 +17,8 @@ export default function NativeAssemblyStudio(){
  const [pending,setPending]=useState<CadPart|null>(null);
  const partInput=useRef<HTMLInputElement>(null),assemblyInput=useRef<HTMLInputElement>(null);
  const component=doc.components.find(c=>c.id===selected);
+ const constrained=!!doc.mates?.some(m=>m.movingId===selected);
+ const referenced=!!doc.mates?.some(m=>m.referenceId===selected);
  useEffect(()=>{try{
   const raw=localStorage.getItem(KEY);
   if(raw){const saved=readAssembly(JSON.parse(raw));setDoc(saved);setSelected(saved.components[0]?.id??null);}
@@ -47,7 +50,7 @@ export default function NativeAssemblyStudio(){
  function save(){try{const text=JSON.stringify(readAssembly(doc));if(text.length>2*1024*1024)throw Error("Assembly document exceeds 2 MB.");localStorage.setItem(KEY,text);setNotice("Assembly saved in this browser.");setError("");}catch(e){setError(e instanceof Error?e.message:"Save failed.");}}
  function download(name:string,value:unknown){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  function screen(){
-  try{setPrepared({source:doc,result:prepareAssembly(doc)});setError("");setNotice("Assembly preview and bounding-box screening updated.");}
+  try{const result=prepareAssembly(doc);setDoc(result.solvedDocument);setPrepared({source:result.solvedDocument,result});setError("");setNotice("Assembly preview and bounding-box screening updated.");}
   catch(e){setPrepared(null);setError(e instanceof Error?e.message:"Assembly screening failed.");}
  }
  return <main style={{minHeight:"100dvh",background:"#e6edf3",color:"#29475d",display:"flex",flexDirection:"column"}}>
@@ -67,7 +70,7 @@ export default function NativeAssemblyStudio(){
     <label>Assembly name<input style={{width:"100%"}} maxLength={80} value={doc.name} onChange={e=>setDoc(p=>({...p,name:e.target.value}))}/></label>
     <p><strong>Components ({doc.components.length}/{ASSEMBLY_MAX_COMPONENTS})</strong></p>
     {doc.components.map(c=><button key={c.id} aria-pressed={c.id===selected} style={{...button,display:"block",width:"100%",marginBottom:5,textAlign:"left",background:c.id===selected?"#c8deed":"#f4f7fa"}} onClick={()=>setSelected(c.id)}>{c.fixed?"Fixed · ":""}{c.name}</button>)}
-    {component&&<><button style={button} onClick={()=>setDoc(p=>({...p,components:p.components.map(c=>c.id===component.id?{...c,fixed:!c.fixed}:c)}))}>{component.fixed?"Unlock component":"Fix component"}</button> <button style={button} onClick={()=>{if(window.confirm("Remove this component instance?")){setDoc(p=>({...p,components:p.components.filter(c=>c.id!==component.id)}));setSelected(null);}}}>Remove</button></>}
+    {component&&<><button style={button} disabled={constrained||referenced} title={constrained||referenced?"Remove dependent mates first":undefined} onClick={()=>setDoc(p=>({...p,components:p.components.map(c=>c.id===component.id?{...c,fixed:!c.fixed}:c)}))}>{component.fixed?"Unlock component":"Fix component"}</button> <button style={button} onClick={()=>{if(window.confirm("Remove this component instance and all associated mates?")){setDoc(p=>({...p,components:p.components.filter(c=>c.id!==component.id),mates:p.mates?.filter(m=>m.movingId!==component.id&&m.referenceId!==component.id)}));setSelected(null);}}}>Remove</button></>}
    </aside>
    <section aria-label="Assembly graphics viewport" style={{flex:"1 1 400px",minWidth:0,height:"max(420px,70vh)"}}>
     {current?<ViewerErrorBoundary><AssemblyViewport prepared={current} selected={selected} onSelect={setSelected}/></ViewerErrorBoundary>:<div style={{display:"grid",placeItems:"center",height:"100%",padding:20,textAlign:"center"}}>{doc.components.length?"Regenerate and screen to display the current placement. Previous results have been withheld.":"Insert an editable part or example block to begin."}</div>}
@@ -75,11 +78,12 @@ export default function NativeAssemblyStudio(){
    <section style={{background:"#f6f8fb",padding:14,flex:"0 1 280px",minWidth:220}} aria-label="Placement and interference review">
     <strong>Component placement</strong>
     {component?<><p>{component.name}</p><label>Instance name<input style={{width:"100%"}} value={component.name} maxLength={80} onChange={e=>setDoc(p=>({...p,components:p.components.map(c=>c.id===component.id?{...c,name:e.target.value}:c)}))}/></label>
-     {(["translationMm","rotationDeg"] as const).map(kind=><fieldset key={kind} disabled={component.fixed} style={{display:"grid",gap:4,minWidth:0}}><legend>{kind==="translationMm"?"Translation (mm)":"XYZ Euler rotation (°)"}</legend>{["X","Y","Z"].map((axis,i)=><label key={axis}>{axis}<input type="number" step="any" style={{width:"100%"}} value={component.placement[kind][i]} onChange={e=>{if(e.target.value!=="")changeAxis(kind,i,Number(e.target.value));}}/></label>)}</fieldset>)}
+     {(["translationMm","rotationDeg"] as const).map(kind=><fieldset key={kind} disabled={component.fixed||constrained} style={{display:"grid",gap:4,minWidth:0}}><legend>{kind==="translationMm"?"Translation (mm)":"XYZ Euler rotation (°)"}</legend>{["X","Y","Z"].map((axis,i)=><label key={axis}>{axis}<input type="number" step="any" style={{width:"100%"}} value={component.placement[kind][i]} onChange={e=>{if(e.target.value!=="")changeAxis(kind,i,Number(e.target.value));}}/></label>)}</fieldset>)}
     </>:<p>Select a component to edit its rigid placement.</p>}
-    <p style={{fontSize:12}}>Parts are independent snapshots. Fixed means editor-locked, not a physical fixture. This is not a mate solver.</p>
+    <p style={{fontSize:12}}>Parts are independent snapshots. Fixed means editor-locked, not a physical fixture. Coordinate mates use fixed references, not automatically inferred CAD faces.</p>
+    <AssemblyMateEditor key={selected??"none"} doc={doc} selected={selected} onChange={next=>{setDoc(next);setError("");setNotice("Mate updated. Regenerate and screen to review the new assembly.");}}/>
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-    {current&&<><strong>Bounding-box interference screen</strong><p>{current.totalTriangles} triangles · {current.pairs.length} pairs</p>{current.pairs.map(p=><div key={p.aId+":"+p.bId} style={{borderTop:"1px solid #aebdca",padding:"6px 0",fontSize:12}}><b>{doc.components.find(c=>c.id===p.aId)?.name} / {doc.components.find(c=>c.id===p.bId)?.name}</b><div>{p.status.replaceAll("-"," ")}</div><div>Bounding-box gap {p.gapMm.toFixed(3)} mm</div><div>Box overlap volume {p.overlapBoxVolumeMm3.toFixed(3)} mm³</div></div>)}<small>{current.limitation}</small><p><button style={button} onClick={()=>download("orientai-assembly-screen.json",{schema:1,document:doc,components:current.components.map(({positions,...v})=>v),pairs:current.pairs,bounds:current.bounds,limitation:current.limitation})}>Export screen evidence</button></p></>}
+    {current&&<><strong>Mate verification</strong>{current.mateEvidence.length?current.mateEvidence.map(m=><div key={m.mateId} style={{fontSize:12}}>Point residual {m.residualMm.toExponential(2)} mm{m.axisResidual===null?"":" · axis residual "+m.axisResidual.toExponential(2)} · {m.remainingDegreesOfFreedom} mathematical rotational/rigid DOF remaining</div>):<small>No coordinate mates.</small>}<strong>Bounding-box interference screen</strong><p>{current.totalTriangles} triangles · {current.pairs.length} pairs</p>{current.pairs.map(p=><div key={p.aId+":"+p.bId} style={{borderTop:"1px solid #aebdca",padding:"6px 0",fontSize:12}}><b>{doc.components.find(c=>c.id===p.aId)?.name} / {doc.components.find(c=>c.id===p.bId)?.name}</b><div>{p.status.replaceAll("-"," ")}</div><div>Bounding-box gap {p.gapMm.toFixed(3)} mm</div><div>Box overlap volume {p.overlapBoxVolumeMm3.toFixed(3)} mm³</div></div>)}<small>{current.limitation}</small><p><button style={button} onClick={()=>download("orientai-assembly-screen.json",{schema:1,document:doc,components:current.components.map(({positions,...v})=>v),pairs:current.pairs,mates:current.mateEvidence,bounds:current.bounds,limitation:current.limitation})}>Export screen evidence</button></p></>}
    </section>
   </div>
  </main>;
