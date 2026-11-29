@@ -16,7 +16,7 @@ export function rectangularGaugeElasticStrain(cells:readonly ElasticCell[],g:Rec
  if(!Number.isFinite(gaugeVolume)||gaugeVolume<=0)throw Error("Invalid gauge volume.");
  const ids=new Set<string>();
  const active:{cell:ElasticCell;weight:number;lo:Point3;hi:Point3}[]=[];
- for(const c of cells){
+ for(const c of cells as readonly ElasticCell[]){
   if(!c.id||ids.has(c.id)||!validPoint(c.minMm)||!validPoint(c.maxMm)||c.minMm.some((v,i)=>v>=c.maxMm[i])||!Array.isArray(c.elasticStrain)||c.elasticStrain.length!==6||!c.elasticStrain.every(Number.isFinite))throw Error("Invalid or duplicate elastic cell.");
   ids.add(c.id);
   const weight=overlap(lo,hi,c.minMm,c.maxMm);
