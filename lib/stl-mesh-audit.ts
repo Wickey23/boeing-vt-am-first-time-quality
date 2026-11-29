@@ -3,8 +3,11 @@ export type MeshFinding={code:string;level:"blocker"|"review";message:string};
 export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
 export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  if(!Number.isFinite(unitScale)||unitScale<=0)throw Error("Invalid STL unit scale");
- const geo=new STLLoader().parse(data),pos=geo.getAttribute("position");
- if(!pos||pos.count%3!==0)throw Error("Invalid STL triangles");
+ if(data.byteLength===0)throw Error("Invalid STL: empty geometry");
+ let geo:ReturnType<STLLoader["parse"]>;
+ try{geo=new STLLoader().parse(data);}catch{throw Error("Invalid STL: malformed geometry");}
+ const pos=geo.getAttribute("position");
+ if(!pos||pos.count===0||pos.count%3!==0)throw Error("Invalid STL triangles");
  const parent:number[]=[],rank:number[]=[],keys=new Map<string,number>(),edges=new Map<string,{count:number;balance:number}>();
  const find=(a:number):number=>parent[a]===a?a:(parent[a]=find(parent[a]));
  const unite=(a:number,b:number)=>{a=find(a);b=find(b);if(a!==b){if(rank[a]<rank[b])[a,b]=[b,a];parent[b]=a;if(rank[a]===rank[b])rank[a]++;}};
