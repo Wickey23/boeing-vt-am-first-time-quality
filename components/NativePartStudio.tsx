@@ -53,6 +53,7 @@ export default function NativePartStudio(){
  const unsaved=dirty||JSON.stringify(cadDocument(history,index))!==savedSnapshot;
  const previewing=dirty&&previewDraft;
  const displayedPart=previewing?draft:current;
+ useEffect(()=>{if(!unsaved)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[unsaved]);
  let featureStates:Record<string,FeatureState>={};
  try{featureStates=cadFeatureStates(draft);}catch{}
  function toggleFeature(id:string){setDraft(p=>({...p,suppressedIds:(p.suppressedIds??[]).includes(id)?(p.suppressedIds??[]).filter(x=>x!==id):[...(p.suppressedIds??[]),id]}));setPreviewDraft(true);}
@@ -89,6 +90,7 @@ export default function NativePartStudio(){
   }
  }
  function apply(){
+  if(!dirty)return;
   try{const p=validateCadPart(draft);verifiedCadExport(p);const next=[...history.slice(0,index+1),p].slice(-100);setHistory(next);setIndex(next.length-1);setDraft(p);setPreviewDraft(false);closeFocus();setError("");setNotice("Feature regenerated.");}
   catch(e){setError(e instanceof Error?e.message:"Invalid feature.");}
  }
@@ -104,6 +106,7 @@ export default function NativePartStudio(){
  }
  function analyze(){
   if(!a.ready||dirty)return;
+  if(unsaved&&!window.confirm("Continue to engineering analysis without saving the committed Part Studio document?"))return;
   if(a.file&&!window.confirm("Replace the current analysis part with this CAD revision? Export any existing engineering results first."))return;
   try{
    const file=new File([verifiedCadExport(current).stl],cadPartFileName(current),{type:"model/stl"});
@@ -116,14 +119,14 @@ export default function NativePartStudio(){
   <nav aria-label="Part Studio commands" className="cadCommandBar">
    <button className="cadPrimary" type="button" disabled={!dirty} onClick={apply}>Regenerate</button><span className="cadCommandDivider"/>
    <button style={buttonStyle} type="button" disabled={draft.profile==="revolve"||draft.profile==="loft"||draft.profile==="sweep"} aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}><SquarePen size={16}/>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
-   <button type="button" onClick={()=>{if(["revolve","loft","sweep"].includes(draft.profile))changeProfile("rectangle");focusFeature("cad-profile");}}><ArrowUpFromLine size={16}/>Extrude</button>
-   <button type="button" onClick={()=>{changeProfile("revolve");focusFeature("cad-profile");}}><RotateCw size={16}/>Revolve</button>
-   <button type="button" onClick={()=>{changeProfile("loft");focusFeature("cad-profile");}}><Layers size={16}/>Loft</button>
-   <button type="button" onClick={()=>{changeProfile("sweep");focusFeature("cad-profile");}}><CornerUpRight size={16}/>Sweep</button>
-   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>focusFeature("cad-holes")}><CircleDot size={16}/>Hole</button>
-   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>focusFeature("cad-surface")}><Layers size={16}/>Boss / pocket</button>
-   <button type="button" disabled={draft.profile!=="rectangle"} onClick={()=>focusFeature("cad-corners")}><Box size={16}/>Fillet / chamfer</button>
-   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>focusFeature("cad-patterns")}><Layers size={16}/>Pattern</button><span className="cadCommandDivider"/>
+   <button type="button" aria-pressed={focus==="cad-profile"&&!["revolve","loft","sweep"].includes(draft.profile)} onClick={()=>{if(["revolve","loft","sweep"].includes(draft.profile))changeProfile("rectangle");focusFeature("cad-profile");}}><ArrowUpFromLine size={16}/>Extrude</button>
+   <button type="button" aria-pressed={focus==="cad-profile"&&draft.profile==="revolve"} onClick={()=>{changeProfile("revolve");focusFeature("cad-profile");}}><RotateCw size={16}/>Revolve</button>
+   <button type="button" aria-pressed={focus==="cad-profile"&&draft.profile==="loft"} onClick={()=>{changeProfile("loft");focusFeature("cad-profile");}}><Layers size={16}/>Loft</button>
+   <button type="button" aria-pressed={focus==="cad-profile"&&draft.profile==="sweep"} onClick={()=>{changeProfile("sweep");focusFeature("cad-profile");}}><CornerUpRight size={16}/>Sweep</button>
+   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} aria-pressed={focus==="cad-holes"} onClick={()=>focusFeature("cad-holes")}><CircleDot size={16}/>Hole</button>
+   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} aria-pressed={focus==="cad-surface"} onClick={()=>focusFeature("cad-surface")}><Layers size={16}/>Boss / pocket</button>
+   <button type="button" disabled={draft.profile!=="rectangle"} aria-pressed={focus==="cad-corners"} onClick={()=>focusFeature("cad-corners")}><Box size={16}/>Fillet / chamfer</button>
+   <button type="button" disabled={["revolve","loft","sweep"].includes(draft.profile)} aria-pressed={focus==="cad-patterns"} onClick={()=>focusFeature("cad-patterns")}><Layers size={16}/>Pattern</button><span className="cadCommandDivider"/>
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}><Undo2 size={15}/>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}><Redo2 size={15}/>Redo</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>{try{const snapshot=JSON.stringify(cadDocument(history,index));localStorage.setItem(KEY,snapshot);setSavedSnapshot(snapshot);setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}><Save size={15}/>Save part</button>
@@ -131,18 +134,18 @@ export default function NativePartStudio(){
    <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json")}>Export editable part</button>
    <button style={buttonStyle} onClick={()=>importInput.current?.click()}><FolderOpen size={15}/>Open editable part</button>
    <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
-   <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{try{sessionStorage.setItem("orientai-assembly-handoff-v1",JSON.stringify(current));router.push("/cad/assembly");}catch(e){setError(e instanceof Error?e.message:"Assembly handoff failed.");}}}><Boxes size={15}/>Insert revision into assembly</button>
+   <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{if(unsaved&&!window.confirm("Insert this revision snapshot without saving the Part Studio document?"))return;try{sessionStorage.setItem("orientai-assembly-handoff-v1",JSON.stringify(current));router.push("/cad/assembly");}catch(e){setError(e instanceof Error?e.message:"Assembly handoff failed.");}}}><Boxes size={15}/>Insert revision into assembly</button>
    <button style={buttonStyle} disabled={dirty||!a.ready||meshResult?.part!==current} onClick={analyze}><Activity size={15}/>Analyze current revision</button>
   </nav>
   <div className="cadDocBody" data-left={leftOpen} data-right={rightOpen}>
    <aside aria-label="Feature tree" className="cadTree">
-    <h2 className="cadPanelHeading"><ListTree size={15}/>Features</h2><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><button className="cadFeatureRow" type="button" onClick={()=>focusFeature("cad-profile")}><SquarePen size={15}/>Sketch 1 · {draft.profile}</button><p>{draft.profile==="sweep"?"Sweep 1 · "+(draft.sweep?.kind??"path"):draft.profile==="loft"?"Loft 1 · "+(draft.loft?.sections.length??0)+" sections":draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</p>{draft.holeDiameterMm>0&&<div>Centered hole · Ø {draft.holeDiameterMm} mm <small>{featureStates.center}</small> {featureToggle("center")}</div>}
-    {draft.profile==="rectangle"&&draft.corner&&draft.corner.kind!=="none"&&<p>{draft.corner.kind==="fillet"?"Corner fillet":"Corner chamfer"} · {draft.corner.sizeMm} mm</p>}
-    {(draft.holes??[]).map((h,i)=><div key={h.id}>Hole {i+1} · Ø {h.diameterMm} mm <small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
-    {(draft.surfaceFeatures??[]).map((f,i)=><div key={f.id}>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm <small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
-    {(draft.patterns??[]).map((p,i)=><div key={p.id}>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances <small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
+    <h2 className="cadPanelHeading"><ListTree size={15}/>Features</h2><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><button className="cadFeatureRow" type="button" onClick={()=>focusFeature("cad-profile")}><SquarePen size={15}/>Sketch 1 · {draft.profile}</button><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-profile")}><Box size={15}/>{draft.profile==="sweep"?"Sweep 1 · "+(draft.sweep?.kind??"path"):draft.profile==="loft"?"Loft 1 · "+(draft.loft?.sections.length??0)+" sections":draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</button>{draft.holeDiameterMm>0&&<div className="cadTreeFeature"><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Centered hole · Ø {draft.holeDiameterMm} mm</button><small>{featureStates.center}</small> {featureToggle("center")}</div>}
+    {draft.profile==="rectangle"&&draft.corner&&draft.corner.kind!=="none"&&<button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-corners")}><Box size={14}/>{draft.corner.kind==="fillet"?"Corner fillet":"Corner chamfer"} · {draft.corner.sizeMm} mm</button>}
+    {(draft.holes??[]).map((h,i)=><div className="cadTreeFeature" key={h.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Hole {i+1} · Ø {h.diameterMm} mm</button><small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
+    {(draft.surfaceFeatures??[]).map((f,i)=><div className="cadTreeFeature" key={f.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-surface")}><Layers size={14}/>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</button><small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
+    {(draft.patterns??[]).map((p,i)=><div className="cadTreeFeature" key={p.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-patterns")}><Layers size={14}/>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances</button><small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
-    <details className="cadEvidence"><summary>Revision & engineering studies</summary><CadRevisionComparison history={history} index={index} onLoadDraft={(next,source)=>{if(source!==current){setError("The committed revision changed. Re-run the design experiment.");return;}if(dirty&&!window.confirm("Replace the existing uncommitted draft with this screened variant?"))return;setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Screened variant loaded into draft. Review functional dimensions and regenerate to commit.");}}/></details>
+    <details className="cadEvidence"><summary>Revision & engineering studies</summary><CadRevisionComparison history={history} index={index} onLoadDraft={(next,source)=>{if(source!==current){setError("The committed revision changed. Re-run the design experiment.");return;}if(dirty&&!window.confirm("Replace the existing uncommitted draft with this screened variant?"))return;closeFocus();setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Screened variant loaded into draft. Review functional dimensions and regenerate to commit.");}}/></details>
    </aside>
    <section aria-label="CAD graphics viewport" className="cadCanvas">
     {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>:<>
@@ -154,7 +157,7 @@ export default function NativePartStudio(){
    </section>
    <section id="cad-feature-inspector" aria-label="Feature properties" className="cadInspector">
     <h2 className="cadPanelHeading">{focus?featureTitles[focus]:"Feature properties"}</h2>
-    {focus&&<div className="cadFocusContext"><span>Focused feature · draft preview</span><button type="button" onClick={closeFocus}>All properties</button></div>}
+    {focus&&<div className="cadFocusContext"><span>Focused feature · {previewing?"draft preview":"review parameters"}</span><button type="button" onClick={closeFocus}>All properties</button><small>Apply commits the entire reviewed draft. Cancel restores the draft from before focused editing began.</small></div>}
     <form onSubmit={e=>{e.preventDefault();apply();}} style={{display:"grid",gap:12}}>
      {!focus&&<label>Part name<input style={{width:"100%"}} value={draft.name} maxLength={80} onChange={e=>setDraft(p=>({...p,name:e.target.value}))}/></label>}
      {show("cad-profile")&&<label id="cad-profile">Sketch profile<select style={{width:"100%"}} value={draft.profile} onChange={e=>changeProfile(e.target.value as CadPart["profile"])}><option value="rectangle">Rectangle</option><option value="circle">Circle</option><option value="polygon">Custom polygon</option><option value="revolve">Revolve (radial section)</option><option value="loft">Loft (parallel sections)</option><option value="sweep">Sweep (circular section)</option></select></label>}
