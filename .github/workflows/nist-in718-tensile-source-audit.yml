@@ -1,0 +1,52 @@
+name: NIST IN718 tensile source audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-nist-in718-tensile.py'
+      - 'scripts/fit-nist-in718-hardening.py'
+      - 'scripts/test-nist-in718-hardening-format.py'
+      - 'scripts/compare-nist-in718-hardening.py'
+      - 'scripts/audit-nist-in718-specimen-workbook.py'
+      - 'scripts/audit-nist-in718-instrument.py'
+      - 'scripts/reconstruct-nist-in718-tensile.py'
+      - 'scripts/consolidate-nist-in718-evidence.py'
+      - 'scripts/validate-nist-in718-parent-transfer.py'
+      - '.github/workflows/nist-in718-tensile-source-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tensile-source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify variable-width tensile parsing offline
+        run: python scripts/test-nist-in718-hardening-format.py
+      - name: Acquire original tensile source files
+        run: python scripts/audit-nist-in718-tensile.py
+      - name: Fit exploratory specimen-level tensile hardening
+        run: python scripts/fit-nist-in718-hardening.py
+      - name: Compare fixed-knot and linear hardening on matched folds
+        run: python scripts/compare-nist-in718-hardening.py
+      - name: Inspect pinned specimen workbook identities
+        run: python scripts/audit-nist-in718-specimen-workbook.py
+      - name: Inspect original instrument channel schema
+        run: python scripts/audit-nist-in718-instrument.py
+      - name: Reconstruct tensile curves from original instrument channels
+        run: python scripts/reconstruct-nist-in718-tensile.py
+      - name: Consolidate verified specimen evidence and location holdouts
+        run: python scripts/consolidate-nist-in718-evidence.py
+      - name: Evaluate fatigue-parent holdouts
+        run: python scripts/validate-nist-in718-parent-transfer.py
+      - name: Preserve originals and audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nist-in718-tensile-source-audit
+          path: research-audit/nist-in718-tensile/
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,28 @@
+name: AM Bench 2022 residual strain source audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-amb2022-residual-strain.py'
+      - '.github/workflows/amb2022-residual-strain-source-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve verified residual strain measurements
+        run: python scripts/audit-amb2022-residual-strain.py
+      - name: Preserve originals and inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: amb2022-residual-strain-source-audit
+          path: research-audit/amb2022-01-residual-strain/
+          if-no-files-found: warn
+          retention-days: 30

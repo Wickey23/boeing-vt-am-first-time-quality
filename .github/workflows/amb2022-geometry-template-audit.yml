@@ -1,0 +1,37 @@
+name: AM Bench 2022 geometry and template audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-amb2022-geometry-template.py'
+      - 'scripts/reconcile-amb2022-geometry-template.py'
+      - 'scripts/audit-amb2022-stl-topology.py'
+      - 'scripts/audit-amb2022-residual-strain.py'
+      - '.github/workflows/amb2022-geometry-template-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Discover and acquire benchmark geometry and template
+        run: python scripts/audit-amb2022-geometry-template.py
+      - name: Acquire pinned residual strain measurements
+        run: python scripts/audit-amb2022-residual-strain.py
+      - name: Inspect CAD and exact template coordinate correspondence
+        run: python scripts/reconcile-amb2022-geometry-template.py
+      - name: Evaluate STL topology tolerance sensitivity
+        run: python scripts/audit-amb2022-stl-topology.py
+      - name: Preserve source evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: amb2022-geometry-template-audit
+          path: research-audit/amb2022-01-geometry-template/
+          if-no-files-found: warn
+          retention-days: 30
