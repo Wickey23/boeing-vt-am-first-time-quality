@@ -124,3 +124,15 @@ test("cancelling a base modeling command restores the original profile",async({p
  await expect(properties.getByLabel("Sketch profile")).toHaveValue("rectangle");
  await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeDisabled();
 });
+
+test("committed feature reference survives a dimension edit",async({page})=>{
+ await page.goto("/cad");
+ const tree=page.getByRole("complementary",{name:"Feature tree"});
+ await tree.getByText("Feature reference tracker",{exact:true}).click();
+ await tree.getByRole("combobox",{name:"Track reference"}).selectOption({label:"Base profile / rectangle"});
+ await expect(tree.getByRole("status",{name:"Committed reference status"})).toHaveText("Resolved");
+ await page.getByRole("region",{name:"Feature properties"}).getByLabel("Width (mm)",{exact:true}).fill("48");
+ await expect(tree.getByRole("status",{name:"Draft reference status"})).toHaveText("Draft: Resolved");
+ await page.getByRole("navigation",{name:"Part Studio commands"}).getByRole("button",{name:"Regenerate",exact:true}).click();
+ await expect(tree.getByRole("status",{name:"Committed reference status"})).toHaveText("Resolved");
+});
