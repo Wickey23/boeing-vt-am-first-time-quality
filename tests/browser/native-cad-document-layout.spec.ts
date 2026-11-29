@@ -41,3 +41,31 @@ test("narrow screen keeps canvas first and both panels accessible",async({page})
  await page.getByRole("button",{name:"Toggle properties panel"}).click();
  await expect(page.getByRole("region",{name:"Feature properties"})).toBeVisible();
 });
+
+test("focused hole editing hides unrelated controls and cancellation retains earlier draft",async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto("/cad");
+ const properties=page.getByRole("region",{name:"Feature properties"});
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ await properties.getByLabel("Width (mm)",{exact:true}).fill("48");
+ await toolbar.getByRole("button",{name:"Hole",exact:true}).click();
+ await expect(properties.getByLabel("Width (mm)",{exact:true})).toHaveCount(0);
+ await expect(properties.getByText("Top-face features",{exact:true})).toHaveCount(0);
+ await properties.getByLabel("Centered hole diameter (mm)",{exact:true}).fill("4");
+ await properties.getByRole("button",{name:"Cancel focused edits"}).click();
+ await expect(properties.getByLabel("Width (mm)",{exact:true})).toHaveValue("48");
+ await expect(properties.getByLabel("Centered hole diameter (mm)",{exact:true})).toHaveValue("0");
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
+});
+test("apply focused feature creates one committed revision and tree reopens editor",async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto("/cad");
+ const properties=page.getByRole("region",{name:"Feature properties"});
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ await toolbar.getByRole("button",{name:"Hole",exact:true}).click();
+ await properties.getByLabel("Centered hole diameter (mm)",{exact:true}).fill("4");
+ await properties.getByRole("button",{name:"Apply feature",exact:true}).click();
+ await expect(page.getByText("Revision 2 of 2",{exact:true})).toBeVisible();
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeDisabled();
+ await page.getByRole("complementary",{name:"Feature tree"}).getByRole("button",{name:"Centered hole · Ø 4 mm",exact:true}).click();
+ await expect(properties.getByLabel("Centered hole diameter (mm)",{exact:true})).toHaveValue("4");
+ await expect(properties.getByLabel("Width (mm)",{exact:true})).toHaveCount(0);
+});
