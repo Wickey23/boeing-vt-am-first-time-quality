@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo} from "react";
 import {Canvas} from "@react-three/fiber";
-import {OrbitControls} from "@react-three/drei";
+import {OrbitControls,GizmoHelper,GizmoViewcube} from "@react-three/drei";
 import * as THREE from "three";
 import type {prepareAssembly} from "@/lib/native-cad-assembly";
 type Prepared=ReturnType<typeof prepareAssembly>;
@@ -15,11 +15,12 @@ export default function AssemblyViewport({prepared,selected,onSelect}:{prepared:
  const b=prepared.bounds;
  if(!b)return <div style={{display:"grid",placeItems:"center",height:"100%"}}>Add components to begin.</div>;
  const center=b.min.map((v,i)=>(v+b.max[i])/2),span=Math.max(...b.min.map((v,i)=>b.max[i]-v),1);
- return <Canvas key={b.min.join(",")+":"+b.max.join(",")} camera={{position:[span*1.4,span*1.2,span*1.5],near:Math.max(.001,span/10000),far:span*100,fov:42}} style={{background:"#e1e9f0"}}>
+ return <Canvas key={b.min.join(",")+":"+b.max.join(",")} camera={{position:[span*1.4,span*1.2,span*1.5],near:Math.max(.001,span/10000),far:span*100,fov:42}} style={{background:"#f9fbfc"}}>
   <ambientLight intensity={.8}/><directionalLight position={[span,span*2,span]} intensity={2}/>
   <group rotation={[-Math.PI/2,0,0]}><group position={[-center[0],-center[1],-center[2]]}>
    {prepared.components.map((c,i)=><Body key={c.id} positions={c.positions} color={colors[i%colors.length]} selected={c.id===selected} onSelect={()=>onSelect(c.id)}/>)}
   </group></group>
   <OrbitControls makeDefault enableDamping/>
+  <GizmoHelper alignment="top-right" margin={[64,64]}><GizmoViewcube/></GizmoHelper>
  </Canvas>;
 }
