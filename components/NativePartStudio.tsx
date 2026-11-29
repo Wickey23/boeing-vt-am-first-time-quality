@@ -29,12 +29,14 @@ export default function NativePartStudio(){
  const [previewDraft,setPreviewDraft]=useState(false);
  const [sketchOpen,setSketchOpen]=useState(false);
  const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
+ const [savedSnapshot,setSavedSnapshot]=useState(JSON.stringify(cadDocument([DEFAULT_CAD_PART],0)));
  function focusFeature(id:string){setRightOpen(true);requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:"start",behavior:"smooth"}));}
  const importInput=useRef<HTMLInputElement>(null);
  const [previewError,setPreviewError]=useState("");
  const [meshResult,setMeshResult]=useState<{part:CadPart;verification:CadMeshVerification}|null>(null);
  const current=history[index];
  const dirty=JSON.stringify(current)!==JSON.stringify(draft);
+ const unsaved=dirty||JSON.stringify(cadDocument(history,index))!==savedSnapshot;
  const previewing=dirty&&previewDraft;
  const displayedPart=previewing?draft:current;
  let featureStates:Record<string,FeatureState>={};
@@ -43,7 +45,7 @@ export default function NativePartStudio(){
  function deleteFeature(id:string){const dependent=(draft.patterns??[]).filter(p=>p.sourceId===id);if(dependent.length&&!window.confirm("Remove this feature and its "+dependent.length+" linked pattern(s) from the draft?"))return;setDraft(p=>removeCadFeature(p,id));setPreviewDraft(true);}
  const featureToggle=(id:string)=><button type="button" aria-label={(draft.suppressedIds??[]).includes(id)?"Restore "+id:"Suppress "+id} onClick={()=>toggleFeature(id)}>{(draft.suppressedIds??[]).includes(id)?"Restore":"Suppress"}</button>;
  useEffect(()=>{
-  try{const raw=localStorage.getItem(KEY);if(raw){const d=readCadDocument(JSON.parse(raw));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);}}
+  try{const raw=localStorage.getItem(KEY);if(raw){const d=readCadDocument(JSON.parse(raw));setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);setSavedSnapshot(JSON.stringify(d));}}
   catch{setError("Saved part could not be restored.");}
  },[]);
  useEffect(()=>{
@@ -51,6 +53,8 @@ export default function NativePartStudio(){
   catch(e){setUrl(undefined);setMeshResult(null);setPreviewError(e instanceof Error?e.message:"Cannot render part.");}
  },[displayedPart]);
  function changeProfile(profile:CadPart["profile"]){
+  if(profile===draft.profile)return;
+  if(["revolve","loft","sweep"].includes(draft.profile)&&!window.confirm("Replace the current base feature with a different modeling method? The committed revision remains unchanged until regeneration."))return;
   if(profile==="sweep"){
    if((draft.holeDiameterMm>0||(draft.holes??[]).length||(draft.surfaceFeatures??[]).length||(draft.patterns??[]).length)&&!window.confirm("Sweep uses a circular section along a path. Replace planar features in the draft?"))return;
    setDraft(p=>({...p,profile,sweep:{...SWEEP_EXAMPLE},loft:undefined,corner:undefined,vertices:undefined,holeDiameterMm:0,holes:[],surfaceFeatures:[],patterns:[],suppressedIds:[]}));
@@ -94,8 +98,9 @@ export default function NativePartStudio(){
  }
  const buttonStyle={padding:"7px 12px",border:"1px solid #aebdca",borderRadius:4,background:"#f4f7fa",color:"#29475d"};
  return <main className="cadDoc">
-  <CadDocumentHeader name={current.name} kind="part" leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
+  <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
   <nav aria-label="Part Studio commands" className="cadCommandBar">
+   <button className="cadPrimary" type="button" disabled={!dirty} onClick={apply}>Regenerate</button><span className="cadCommandDivider"/>
    <button style={buttonStyle} type="button" disabled={draft.profile==="revolve"||draft.profile==="loft"||draft.profile==="sweep"} aria-pressed={sketchOpen} onClick={()=>setSketchOpen(v=>!v)}><SquarePen size={16}/>{sketchOpen?"3D workspace":"Edit XY sketch"}</button>
    <button type="button" onClick={()=>{if(["revolve","loft","sweep"].includes(draft.profile))changeProfile("rectangle");focusFeature("cad-profile");}}><ArrowUpFromLine size={16}/>Extrude</button>
    <button type="button" onClick={()=>{changeProfile("revolve");focusFeature("cad-profile");}}><RotateCw size={16}/>Revolve</button>
@@ -106,7 +111,7 @@ export default function NativePartStudio(){
    <button type="button" disabled={draft.profile!=="rectangle"} onClick={()=>focusFeature("cad-corners")}><Box size={16}/>Fillet / chamfer</button><span className="cadCommandDivider"/>
    <button style={buttonStyle} disabled={dirty||index===0} onClick={()=>move(index-1)}><Undo2 size={15}/>Undo</button>
    <button style={buttonStyle} disabled={dirty||index===history.length-1} onClick={()=>move(index+1)}><Redo2 size={15}/>Redo</button>
-   <button style={buttonStyle} disabled={dirty} onClick={()=>{try{localStorage.setItem(KEY,JSON.stringify(cadDocument(history,index)));setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}><Save size={15}/>Save part</button>
+   <button style={buttonStyle} disabled={dirty} onClick={()=>{try{const snapshot=JSON.stringify(cadDocument(history,index));localStorage.setItem(KEY,snapshot);setSavedSnapshot(snapshot);setNotice("Part saved in this browser.");}catch{setError("Browser save failed.");}}}><Save size={15}/>Save part</button>
    <button style={buttonStyle} disabled={dirty||meshResult?.part!==current} onClick={()=>{try{download(cadPartFileName(current),verifiedCadExport(current).stl,"model/stl");}catch(e){setError(e instanceof Error?e.message:"CAD export failed.");}}}><Download size={15}/>Export STL</button>
    <button style={buttonStyle} disabled={dirty} onClick={()=>download(cadPartFileName(current).replace(/\.stl$/,".orientai-cad.json"),JSON.stringify(cadDocument(history,index),null,2),"application/json")}>Export editable part</button>
    <button style={buttonStyle} onClick={()=>importInput.current?.click()}><FolderOpen size={15}/>Open editable part</button>
@@ -187,6 +192,6 @@ export default function NativePartStudio(){
     <CadAssistant current={draft} onDraft={part=>{setDraft(part);setPreviewDraft(true);setNotice("Proposal loaded. Review the draft preview and regenerate to apply.");setError("");}}/>
    </section>
   </div>
-  <CadDocumentTabs kind="part" dirty={dirty} status={dirty?"Uncommitted draft":`Revision ${index+1} · ${meshResult?.part===current?"Geometry checked":"Review geometry"}`}/>
+  <CadDocumentTabs kind="part" dirty={unsaved} status={dirty?"Uncommitted draft":unsaved?"Committed · not saved":`Revision ${index+1} · ${meshResult?.part===current?"Geometry checked":"Review geometry"}`}/>
  </main>;
 }
