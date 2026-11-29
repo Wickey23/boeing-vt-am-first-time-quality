@@ -1,6 +1,5 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import dynamic from "next/dynamic";
 import {Box,SquarePen,ArrowUpFromLine,RotateCw,CircleDot,Layers,CornerUpRight,Undo2,Redo2,Save,FolderOpen,Download,Boxes,Activity,ListTree} from "lucide-react";
 import CadPartCommandBar from "./CadPartCommandBar";
 import {CadDocumentHeader,CadDocumentTabs} from "./CadDocumentChrome";
@@ -19,8 +18,7 @@ import CadLoftEditor from "./CadLoftEditor";
 import {LOFT_EXAMPLE} from "@/lib/cad-loft";
 import {REVOLVE_EXAMPLE} from "@/lib/cad-revolve";
 import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
-import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
-const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
+import CadSelectionViewport from "./CadSelectionViewport";
 const KEY="orientai-native-part-v1";
 type FeatureFocus="cad-profile"|"cad-holes"|"cad-surface"|"cad-corners"|"cad-patterns";
 const featureTitles:Record<FeatureFocus,string>={"cad-profile":"Base feature","cad-holes":"Hole","cad-surface":"Boss / pocket","cad-corners":"Fillet / chamfer","cad-patterns":"Pattern"};
@@ -154,7 +152,7 @@ export default function NativePartStudio(){
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {meshResult?.part===displayedPart&&<div role="status" style={{padding:"6px 10px",fontSize:12,background:"#f6f8fb"}}>Geometry check passed · {meshResult.verification.mesh.triangles.toLocaleString()} triangles · single closed, consistently oriented shell · nominal volume deviation {(meshResult.verification.relativeVolumeError*100).toFixed(3)}%. Not a manufacturing or structural approval.</div>}
-    {url&&<ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}><ModelViewer url={url} unitScale={1} cadStyle/></ViewerErrorBoundary>}
+    {url&&meshResult?.part===displayedPart&&<CadSelectionViewport key={url} url={url}/>}
     </>}
    </section>
    <section id="cad-feature-inspector" aria-label="Feature properties" className="cadInspector">

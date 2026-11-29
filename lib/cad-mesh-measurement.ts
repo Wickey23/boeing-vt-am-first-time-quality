@@ -1,6 +1,6 @@
 /** Display-only mesh measurements. Coordinates refer to the original STL axes in confirmed mm. */
 export type MeshPoint = {x:number;y:number;z:number};
-export type MeshPick = {triangle:number;point:MeshPoint;areaMm2:number;normal:MeshPoint;snapDistanceMm?:number;mode?:MeshSnapMode};
+export type MeshPick = {triangle:number;point:MeshPoint;areaMm2:number;normal:MeshPoint;snapDistanceMm?:number;mode?:MeshSnapMode;entityKey?:string};
 export function distanceMm(a:MeshPoint,b:MeshPoint):number {
  return Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
 }

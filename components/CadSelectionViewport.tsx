@@ -1,0 +1,28 @@
+"use client";
+import {useState} from "react";
+import dynamic from "next/dynamic";
+import {emptyMeshSelection,toggleMeshSelection,MAX_MESH_SELECTIONS} from "@/lib/cad-selection";
+import type {MeshSnapMode} from "@/lib/cad-mesh-measurement";
+import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
+const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
+
+/** Parent must key this component by the displayed mesh URL so regeneration cannot retain stale references. */
+export default function CadSelectionViewport({url}:{url:string}){
+ const [selection,setSelection]=useState(()=>emptyMeshSelection(url));
+ const [enabled,setEnabled]=useState(false);
+ const clear=()=>setSelection(s=>emptyMeshSelection(url,s.mode));
+ return <>
+  <div className="cadSelectionBar" role="group" aria-label="Mesh selection controls" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();clear();}}}>
+   <button type="button" aria-pressed={enabled} onClick={()=>{setEnabled(v=>!v);clear();}}>Select geometry</button>
+   <label>Selection filter <select aria-label="Selection filter" disabled={!enabled} value={selection.mode} onChange={e=>setSelection(emptyMeshSelection(url,e.target.value as MeshSnapMode))}>
+    <option value="surface">Mesh triangles</option><option value="edge">Mesh edges</option><option value="vertex">Mesh vertices</option>
+   </select></label>
+   <button type="button" disabled={!selection.picks.length} onClick={clear}>Clear selection</button>
+   <span role="status" aria-label="Mesh selection count">{selection.picks.length} selected{selection.picks.length===MAX_MESH_SELECTIONS?" (limit reached)":""}</span>
+  </div>
+  {enabled&&<div className="cadSelectionNotice">Click to toggle mesh entities. Markers refer to this tessellation only, not persistent CAD faces or edges. Selections clear when the model changes.</div>}
+  <ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}>
+   <ModelViewer url={url} unitScale={1} cadStyle onMeshPick={enabled?pick=>setSelection(s=>toggleMeshSelection(s,url,pick)):undefined} meshPicks={selection.picks} snapMode={selection.mode} connectMeshPicks={false}/>
+  </ViewerErrorBoundary>
+ </>;
+}

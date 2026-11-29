@@ -88,3 +88,14 @@ test("command search executes the same guarded Part Studio actions",async({page}
  await search.fill("no matching command");
  await expect(toolbar.getByRole("status")).toHaveText("No matching CAD commands.");
 });
+
+test("Part Studio exposes revision-scoped mesh selection filters",async({page})=>{
+ await page.goto("/cad");
+ const controls=page.getByRole("group",{name:"Mesh selection controls"});
+ await expect(controls.getByRole("combobox",{name:"Selection filter"})).toBeDisabled();
+ await controls.getByRole("button",{name:"Select geometry"}).click();
+ await controls.getByRole("combobox",{name:"Selection filter"}).selectOption("edge");
+ await expect(controls.getByRole("status",{name:"Mesh selection count"})).toHaveText("0 selected");
+ await expect(controls.getByRole("button",{name:"Clear selection"})).toBeDisabled();
+ await expect(page.getByText("Click to toggle mesh entities.",{exact:false})).toBeVisible();
+});
