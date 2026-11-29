@@ -1,0 +1,43 @@
+import {test,expect} from "@playwright/test";
+test("Part Studio exposes functional feature commands and collapsible docks",async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/cad");
+ const tabs=page.getByRole("navigation",{name:"CAD document workspaces"});
+ await expect(tabs.getByRole("link",{name:"Part Studio"})).toHaveAttribute("aria-current","page");
+ const tree=page.getByRole("complementary",{name:"Feature tree"});
+ const properties=page.getByRole("region",{name:"Feature properties"});
+ await expect(tree).toBeVisible();await expect(properties).toBeVisible();
+ await page.getByRole("button",{name:"Toggle properties panel"}).click();await expect(properties).toBeHidden();
+ await page.getByRole("navigation",{name:"Part Studio commands"}).getByRole("button",{name:"Hole",exact:true}).click();
+ await expect(properties).toBeVisible();
+ await expect(page.getByText("Additional through-holes",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Toggle feature or instance tree"}).click();await expect(tree).toBeHidden();
+ await page.getByRole("button",{name:"Toggle feature or instance tree"}).click();await expect(tree).toBeVisible();
+ await page.getByRole("button",{name:"Edit XY sketch"}).click();
+ await expect(page.getByRole("region",{name:"Interactive XY sketch"})).toBeVisible();
+ await page.getByRole("button",{name:"3D workspace"}).click();
+ await expect(page.getByRole("region",{name:"CAD graphics viewport"})).toBeVisible();
+});
+test("Assembly Studio uses document tabs, instances and mate features",async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/cad/assembly");
+ await expect(page.getByRole("navigation",{name:"CAD document workspaces"}).getByRole("link",{name:"Assembly"})).toHaveAttribute("aria-current","page");
+ await page.getByRole("button",{name:"Insert example block"}).click();
+ await expect(page.getByRole("complementary",{name:"Assembly component tree"}).getByRole("button",{name:"Fixed · Example block"})).toBeVisible();
+ await expect(page.getByText("Mate features (0)",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Toggle properties panel"}).click();
+ await expect(page.getByRole("region",{name:"Placement and interference review"})).toBeHidden();
+ await page.getByRole("button",{name:"Toggle properties panel"}).click();
+ await expect(page.getByRole("region",{name:"Assembly mates"})).toBeVisible();
+});
+test("narrow screen keeps canvas first and both panels accessible",async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/cad");
+ const canvas=page.getByRole("region",{name:"CAD graphics viewport"}),tree=page.getByRole("complementary",{name:"Feature tree"});
+ await expect(canvas).toBeVisible();
+ const a=await canvas.boundingBox(),b=await tree.boundingBox();expect(a!.y).toBeLessThan(b!.y);
+ await page.getByRole("button",{name:"Toggle properties panel"}).click();
+ await expect(page.getByRole("region",{name:"Feature properties"})).toBeHidden();
+ await page.getByRole("button",{name:"Toggle properties panel"}).click();
+ await expect(page.getByRole("region",{name:"Feature properties"})).toBeVisible();
+});
