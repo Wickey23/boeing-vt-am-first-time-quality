@@ -1,0 +1,63 @@
+"use client";
+import {useState} from "react";
+import {addSketchEntities,arcEndpoints,createSketchEntities,deleteSketchEntity,EMPTY_SKETCH,sketchToProfile,updateSketchEntity,type EntityTool,type SketchDocument,type SketchEntity,type SketchPoint2} from "@/lib/cad-sketch-entities";
+import {snapSketchPoint} from "@/lib/cad-sketch";
+import type {CadPart} from "@/lib/native-cad-part";
+
+export default function CadEntitySketchEditor({sketch,onSketch,onApply}:{sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void}){
+ const [tool,setTool]=useState<EntityTool>("line"),[construction,setConstruction]=useState(false),[pending,setPending]=useState<SketchPoint2[]>([]),[selected,setSelected]=useState(""),[error,setError]=useState(""),[grid,setGrid]=useState(1),[span,setSpan]=useState(100);
+ const scale=280/span,xy=(p:SketchPoint2)=>({x:150+p.x*scale,y:150-p.y*scale});
+ const current=sketch.entities.find(e=>e.id===selected);
+ const handle=(fn:()=>void)=>{try{fn();setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid sketch.");}};
+ const instruction=tool==="point"?"Click point":tool==="arc"?"Click center, start, then end direction (counterclockwise)":"Click "+(tool==="circle"?"center and radius point":tool==="rectangle"?"two opposite corners":"two endpoints");
+ let profileError="";try{sketchToProfile(sketch);}catch(e){profileError=e instanceof Error?e.message:"Invalid profile.";}
+ function change(e:SketchEntity){handle(()=>onSketch(updateSketchEntity(sketch,e.id,e)));}
+ return <div className="cadEntitySketch">
+  <div className="cadSelectionBar"><strong>Entity sketch · XY</strong>{(["line","rectangle","circle","arc","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{setTool(t);setPending([]);setError("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
+   <label><input type="checkbox" checked={construction} onChange={e=>{setConstruction(e.target.checked);setPending([]);}}/>Construction</label>
+   <label>Grid (mm)<select value={grid} onChange={e=>{setGrid(Number(e.target.value));setPending([]);}}>{[.1,.5,1,5,10].map(n=><option key={n}>{n}</option>)}</select></label>
+   <label>View width (mm)<select value={span} onChange={e=>{setSpan(Number(e.target.value));setPending([]);}}>{[25,50,100,200,500,1000,2000].map(n=><option key={n}>{n}</option>)}</select></label>
+  </div>
+  <small>{instruction}. {pending.length} point(s) entered. Grid-snapped; unconstrained.</small>
+  <svg aria-label="Entity drawing plane" viewBox="0 0 300 300" style={{width:"100%",maxHeight:420,background:"white",border:"1px solid #aebdca",touchAction:"none",cursor:"crosshair"}} onPointerDown={e=>{
+   if(e.button!==0)return;
+   const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;
+   const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+   const next=[...pending,snapSketchPoint({x:(p.x-150)/scale,y:(150-p.y)/scale},grid)];
+   const needed=tool==="point"?1:tool==="arc"?3:2;
+   if(next.length<needed){setPending(next);return;}
+   setPending([]);handle(()=>{const entities=createSketchEntities(tool,next,construction,()=>crypto.randomUUID());onSketch(addSketchEntities(sketch,entities));setSelected(entities[0].id);});
+  }}>
+   {Array.from({length:11},(_,i)=><path key={i} d={"M"+(10+i*28)+" 10V290 M10 "+(10+i*28)+"H290"} stroke="#e0e8ef" strokeWidth=".65"/>)}
+   <path d="M10 150H290 M150 10V290" stroke="#91a6b9" strokeDasharray="4 3"/>
+   {sketch.entities.map(e=>{
+    const props={stroke:e.id===selected?"#df902a":"#285d86",strokeWidth:1.7,strokeDasharray:e.construction?"4 3":undefined,fill:"none"};
+    if(e.kind==="line"){const a=xy(e.a),b=xy(e.b);return <line key={e.id} {...props} x1={a.x} y1={a.y} x2={b.x} y2={b.y}/>;}
+    if(e.kind==="point"){const p=xy(e.point);return <circle key={e.id} {...props} cx={p.x} cy={p.y} r={2.5}/>;}
+    if(e.kind==="circle"){const p=xy(e.center);return <circle key={e.id} {...props} cx={p.x} cy={p.y} r={e.radius*scale}/>;}
+    const ends=arcEndpoints(e),a=xy(ends.a),b=xy(ends.b),radius=e.radius*scale;
+    return <path key={e.id} {...props} d={"M"+a.x+" "+a.y+" A"+radius+" "+radius+" 0 "+(e.sweepDeg>180?1:0)+" 0 "+b.x+" "+b.y}/>;
+   })}
+   {pending.map((p,i)=>{const q=xy(p);return <circle key={i} cx={q.x} cy={q.y} r={3} fill="#df902a"/>;})}
+  </svg>
+  <div className="cadSelectionBar">
+   <label>Sketch entity<select aria-label="Sketch entity" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select entity…</option>{sketch.entities.map((e,i)=><option key={e.id} value={e.id}>{i+1}. {e.kind}{e.construction?" (construction)":""}</option>)}</select></label>
+   <button type="button" disabled={!current} onClick={()=>{handle(()=>onSketch(deleteSketchEntity(sketch,selected)));setSelected("");}}>Delete entity</button>
+   <button type="button" disabled={!current} onClick={()=>{if(current)change({...current,construction:!current.construction});}}>Toggle construction</button>
+   <button type="button" disabled={!pending.length} onClick={()=>setPending([])}>Cancel drawing</button>
+   <button type="button" disabled={!sketch.entities.length} onClick={()=>{if(window.confirm("Clear all entity sketch geometry?")){onSketch({...EMPTY_SKETCH,entities:[]});setSelected("");setPending([]);}}}>Clear sketch</button>
+  </div>
+  {current&&<div className="cadSelectionBar">
+   {((current.kind==="line"?["a","b"]:current.kind==="point"?["point"]:["center"]) as ("a"|"b"|"point"|"center")[]).map(k=>{
+    const p=(current as unknown as Record<string,SketchPoint2>)[k];
+    return (["x","y"] as const).map(axis=><label key={k+axis}>{k} {axis} (mm)<input type="number" step="any" style={{width:70}} value={p[axis]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:{...p,[axis]:Number(e.target.value)}});}}/></label>);
+   })}
+   {(current.kind==="circle"||current.kind==="arc")&&<label>Radius (mm)<input type="number" step="any" min=".05" value={current.radius} onChange={e=>{if(e.target.value!=="")change({...current,radius:Number(e.target.value)});}}/></label>}
+   {current.kind==="arc"&&(["startDeg","sweepDeg"] as const).map(k=><label key={k}>{k==="startDeg"?"Start angle (°)":"Sweep (°)"}<input type="number" step="any" value={current[k]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:Number(e.target.value)});}}/></label>)}
+  </div>}
+  <p role="status">{sketch.entities.length} entities · {profileError||"One valid solid profile"}</p>
+  <button type="button" disabled={!!profileError} onClick={()=>handle(()=>onApply(sketchToProfile(sketch)))}>Use sketch as base profile</button>
+  <small>Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports.</small>
+  {error&&<p role="alert">{error}</p>}
+ </div>;
+}

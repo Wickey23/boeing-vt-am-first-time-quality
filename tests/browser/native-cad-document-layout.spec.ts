@@ -136,3 +136,15 @@ test("committed feature reference survives a dimension edit",async({page})=>{
  await page.getByRole("navigation",{name:"Part Studio commands"}).getByRole("button",{name:"Regenerate",exact:true}).click();
  await expect(tree.getByRole("status",{name:"Committed reference status"})).toHaveText("Resolved");
 });
+
+test("entity sketch mode is available without changing the committed profile",async({page})=>{
+ await page.goto("/cad");
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ await toolbar.getByRole("button",{name:"Edit XY sketch"}).click();
+ await page.getByRole("button",{name:"Entity sketch",exact:true}).click();
+ await expect(page.getByLabel("Entity drawing plane")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Use sketch as base profile"})).toBeDisabled();
+ await page.getByRole("button",{name:"Profile sketch",exact:true}).click();
+ await expect(page.getByRole("region",{name:"Interactive XY sketch",exact:true})).toBeVisible();
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeDisabled();
+});
