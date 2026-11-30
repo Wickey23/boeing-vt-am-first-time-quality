@@ -10,7 +10,7 @@ const sub=(a:Axis3,b:Axis3)=>a.map((v,i)=>v-b[i]) as Axis3;
 const dot=(a:Axis3,b:Axis3)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const norm=(a:Axis3)=>Math.hypot(...a);
 function distanceToSegment(p:Axis3,a:Axis3,b:Axis3){const v=sub(b,a),w=sub(p,a),t=Math.max(0,Math.min(1,dot(w,v)/dot(v,v)));return norm(sub(w,v.map(x=>x*t) as Axis3));}
-function clean(b:StudioBody){const p=b.part;return ["rectangle","circle"].includes(p.profile)&&!b.extrusionOptions?.draftDeg&&!p.holeDiameterMm&&!p.holes?.length&&!p.surfaceFeatures?.length&&!p.patterns?.length&&(!p.corner||p.corner.kind==="none");}
+function clean(b:StudioBody){const p=b.part;return ["rectangle","circle"].includes(p.profile)&&!b.edgeTreatment&&!b.extrusionOptions?.draftDeg&&!p.holeDiameterMm&&!p.holes?.length&&!p.surfaceFeatures?.length&&!p.patterns?.length&&(!p.corner||p.corner.kind==="none");}
 function loop(points:Axis3[]):Axis3[]{return points.flatMap((p,i)=>[p,points[(i+1)%points.length]]);}
 export function pickPrism(doc:MultiStudio,id:string,point:Axis3,mode:"face"|"edge"):GeometricPick|null{
  const b=doc.bodies.find(x=>x.id===id);

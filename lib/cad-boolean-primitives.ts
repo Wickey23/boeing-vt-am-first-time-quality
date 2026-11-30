@@ -49,6 +49,7 @@ export function readAxialCylinder(value:unknown):AxialCylinder{
 export function primitiveForBody(doc:MultiStudio,body:StudioBody):BooleanPrimitive{
  assertActiveFeature(doc,body.id);
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
+ if(body.edgeTreatment)throw Error("Edge-treated bodies are not yet qualified for precision Boolean operations.");
  if(body.extrusionOptions?.draftDeg)throw Error("Drafted bodies are not yet qualified for precision Boolean operations.");
  const plan=precisionPlan(body.part),frame=extrusionGeometryReference(body.reference,body.part.depthMm,body.extrusionEnd,body.extrusionOptions?.startOffsetMm),p=plan.base;
  if(plan.operations.length)throw Error("Boolean source operands must have no secondary features.");

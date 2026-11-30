@@ -13,7 +13,7 @@ export function readSketchAttachment(value:unknown):SketchAttachment{
  * Compose local face bases with the existing XYZ placement convention. */
 export function sketchFaceFrame(body:StudioBody,face:SketchFaceKey):SketchReference{
  const p=body.part,d=p.depthMm;
- if(!["rectangle","circle"].includes(p.profile)||body.extrusionOptions?.draftDeg||p.holeDiameterMm||p.holes?.length||p.surfaceFeatures?.length||p.patterns?.length||p.corner&&p.corner.kind!=="none")throw Error("Sketch attachment requires a plain rectangular or circular prism.");
+ if(!["rectangle","circle"].includes(p.profile)||body.edgeTreatment||body.extrusionOptions?.draftDeg||p.holeDiameterMm||p.holes?.length||p.surfaceFeatures?.length||p.patterns?.length||p.corner&&p.corner.kind!=="none")throw Error("Sketch attachment requires a plain rectangular or circular prism.");
  const base=extrusionGeometryReference(body.reference,d,body.extrusionEnd,body.extrusionOptions?.startOffsetMm);
  let center:Axis3,x:Axis3,y:Axis3,z:Axis3;
  switch(face){

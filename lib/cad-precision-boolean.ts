@@ -33,6 +33,7 @@ export function booleanPlan(kind:BooleanKind,aValue:unknown,bValue:unknown):Bool
 export function bodyBox(doc:MultiStudio,body:StudioBody):Box{
  assertActiveFeature(doc,body.id);
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
+ if(body.edgeTreatment)throw Error("Edge-treated bodies are not yet qualified for precision Boolean operations.");
  if(body.extrusionOptions?.draftDeg)throw Error("Drafted bodies are not yet qualified for precision Boolean operations.");
  const p=precisionPlan(body.part),frame=extrusionGeometryReference(body.reference,body.part.depthMm,body.extrusionEnd,body.extrusionOptions?.startOffsetMm);
  if(p.base.kind!=="box"||p.operations.length||frame.rotationDeg.some(v=>v!==0))throw Error("Initial precision Boolean supports translated, unrotated rectangular solids without secondary features.");
