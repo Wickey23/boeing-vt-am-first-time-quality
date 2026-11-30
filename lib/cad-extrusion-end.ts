@@ -1,5 +1,5 @@
 import {readSketchReference,referencePoint,XY_REFERENCE,type SketchReference} from "./cad-reference-plane";
-export type ExtrusionEnd={kind:"forward"|"reverse"|"symmetric"}|{kind:"two-sided";negativeMm:number};
+export type ExtrusionEnd={kind:"forward"}|{kind:"reverse"}|{kind:"symmetric"}|{kind:"two-sided";negativeMm:number};
 export const FORWARD_EXTRUSION:ExtrusionEnd={kind:"forward"};
 export function readExtrusionEnd(value:unknown,depthMm:number):ExtrusionEnd{
  if(!Number.isFinite(depthMm)||depthMm<.1||depthMm>2000)throw Error("Invalid extrusion total depth.");
