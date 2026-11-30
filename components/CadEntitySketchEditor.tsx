@@ -3,6 +3,7 @@ import {useRef,useState,type PointerEvent} from "react";
 import {pickSketchDragTarget,sketchDragPreview,sketchHandles,type DragTarget} from "@/lib/cad-sketch-drag";
 import CadSketchConstraints from "./CadSketchConstraints";
 import CadSketchEditTools from "./CadSketchEditTools";
+import CadSketchPatternTools from "./CadSketchPatternTools";
 import {pickSketchEntity,requireUnconstrained} from "@/lib/cad-sketch-edit";
 import {constraintsSatisfied,type Constraint} from "@/lib/cad-sketch-constraints";
 import {addSketchEntities,arcEndpoints,approximateSketchEllipse,sketchToolPointCount,createSketchEntities,deleteSketchEntity,EMPTY_SKETCH,sketchToProfile,updateSketchEntity,type EntityTool,type SketchDocument,type SketchEntity,type SketchPoint2} from "@/lib/cad-sketch-entities";
@@ -88,6 +89,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
   </div>}
   {current?.kind==="ellipse"&&<div className="cadSelectionBar"><button type="button" onClick={()=>handle(()=>{requireUnconstrained([current.id],constraints);if(!window.confirm("Replace this ellipse with 48 straight segments? The result is an inscribed polygon, not an exact elliptical CAD curve."))return;onSketch(approximateSketchEllipse(sketch,current.id,48,()=>crypto.randomUUID()));setSelected("");})}>Approximate ellipse as 48 lines</button><small>Explicit polygon conversion for legacy extrusion; exact curve is replaced in the sketch.</small></div>}
   <CadSketchEditTools sketch={sketch} selected={selected} constraints={constraints} onSketch={onSketch}/>
+  <CadSketchPatternTools sketch={sketch} selected={selected} constraints={constraints} onSketch={onSketch}/>
   <CadSketchConstraints sketch={sketch} constraints={constraints} onConstraints={onConstraints} onSolve={onSketch}/>
   <p role="status">{sketch.entities.length} entities · {profileError||("One valid solid profile"+(voids?" · "+voids+" internal circular cutout(s)":""))}</p>
   <button type="button" disabled={!!profileError||!!dragPreview} onClick={()=>handle(()=>{if(constraints.length&&!constraintsSatisfied(sketch,constraints))throw Error("Solve the current constraints before transferring the profile.");onApply(sketchToProfile(sketch));})}>{applyLabel}</button>
