@@ -17,6 +17,9 @@ from OCP.TopAbs import TopAbs_SOLID
 root = Path("precision-qualification")
 report = json.loads((root / "report.json").read_text())
 expected = {
+    "clipped-half-intersection": (8/3, [0,-1,-1,1,1,1]),
+    "clipped-quarter-intersection": (4/3, [0,-1,0,1,1,1]),
+    "clipped-half-union": (9*math.pi-8/3, [-1,-1,-3,3,1,3]),
     "unequal-crossing-intersection": (12.160319905383187, [-2,-1,-1,2,1,1]),
     "unequal-crossing-hole": (32*math.pi-12.160319905383187, [-2,-2,-4,2,2,4]),
     "crossing-cylinder-intersection": (16/3, [-1,-1,-1,1,1,1]),

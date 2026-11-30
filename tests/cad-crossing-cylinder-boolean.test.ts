@@ -14,9 +14,9 @@ test("60-degree crossing cylinders use true oblique intersection bounds and volu
  const p=analyzeBooleanChain([a,b,op("intersect")],"r");
  close(p.expectedVolumeMm3,16/(3*d[0]));close(p.expectedBounds[1][0],1);close(p.expectedBounds[1][1],1);close(p.expectedBounds[1][2],Math.sqrt(3));
 });
-test("reject clipped, skew, and splitting crossing-cylinder subtraction",()=>{
+test("reject unsupported oblique cap clipping, skew, and splitting crossing-cylinder subtraction",()=>{
  assert.throws(()=>analyzeBooleanChain([a,b,op("subtract")],"r"),/splits/);
- assert.throws(()=>analyzeBooleanChain([a,cyl("b",[-.5,0,0],[1,0,0],1,1),op("intersect")],"r"),/end cap/);
+ assert.throws(()=>analyzeBooleanChain([a,cyl("b",[-.3,0,-.4],[.6,0,.8],1,1),op("intersect")],"r"),/end cap/);
  assert.throws(()=>analyzeBooleanChain([a,cyl("b",[-3,.2,0],[1,0,0]),op("intersect")],"r"),/skew/);
 
 });
@@ -35,4 +35,23 @@ test("unequal radii at oblique angle integrate volume and maintain finite bounds
  const d=[Math.sqrt(3)/2,0,.5],large=cyl("a",[0,0,-6],[0,0,1],2,12),small=cyl("b",d.map(v=>-6*v),d,1,12);
  const p=analyzeBooleanChain([large,small,op("intersect")],"r");close(p.expectedVolumeMm3,12.160319905383187/d[0]);
  assert.ok(p.expectedBounds[1].every(Number.isFinite));
+});
+
+test("perpendicular half-cylinder cap clips exactly half of Steinmetz intersection",()=>{
+ const tool=cyl("b",[0,0,0],[1,0,0],1,3);
+ const p=analyzeBooleanChain([a,tool,op("intersect")],"r");close(p.expectedVolumeMm3,8/3);
+ assert.deepEqual(p.expectedBounds,[[0,-1,-1],[1,1,1]]);
+ const u=analyzeBooleanChain([a,tool,op("union")],"r");close(u.expectedVolumeMm3,9*Math.PI-8/3);
+ assert.deepEqual(u.expectedBounds,[[-1,-1,-3],[3,1,3]]);
+});
+test("two finite caps leave one quarter of perpendicular overlap",()=>{
+ const target=cyl("a",[0,0,0],[0,0,1],1,3),tool=cyl("b",[0,0,0],[1,0,0],1,3);
+ const p=analyzeBooleanChain([target,tool,op("intersect")],"r");close(p.expectedVolumeMm3,4/3);
+ assert.deepEqual(p.expectedBounds,[[0,-1,0],[1,1,1]]);
+});
+test("offset cap clips normal extent and nonoverlap is rejected",()=>{
+ const tool=cyl("b",[.6,0,0],[1,0,0],1,3),p=analyzeBooleanChain([a,tool,op("intersect")],"r");
+ close(p.expectedBounds[0][0],.6);close(p.expectedBounds[1][1],.8);
+ assert.ok(p.expectedVolumeMm3>0&&p.expectedVolumeMm3<8/3);
+ assert.throws(()=>analyzeBooleanChain([a,cyl("b",[1.2,0,0],[1,0,0],1,3),op("intersect")],"r"),/overlap/);
 });
