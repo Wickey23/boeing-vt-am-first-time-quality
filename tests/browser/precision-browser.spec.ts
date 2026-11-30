@@ -88,3 +88,18 @@ test("extrusion Remove creates an editable feature and automatically verifies th
  await page.getByRole("button",{name:"Save document"}).click();await page.reload();
  await expect(page.getByText("Remove extrusion Body 2 · subtract (regenerate in Boolean editor)",{exact:true})).toBeVisible();
 });
+
+test("sketch extrusion Remove creates a linked tool and verified shared result in one command",async({page})=>{
+ test.skip(process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION!=="1"||process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT!=="1","isolated precision runtime only");test.setTimeout(90000);
+ await page.goto("/cad/multi");await page.getByRole("button",{name:"New block body"}).click();await page.getByRole("button",{name:"New sketch",exact:true}).click();
+ const plane=page.locator('svg[aria-label="Entity drawing plane"]');
+ async function at(x:number,y:number){const q=await plane.evaluate((node,p)=>{const m=(node as SVGSVGElement).getScreenCTM()!;const q=new DOMPoint(150+p.x*2.8,150-p.y*2.8).matrixTransform(m);return {x:q.x,y:q.y};},{x,y});await page.mouse.click(q.x,q.y);}
+ await page.getByRole("button",{name:"Circle",exact:true}).click();await at(0,0);await at(5,0);
+ await page.getByLabel("Extrusion depth (mm)",{exact:true}).fill("10");await page.getByLabel("Start offset (mm)",{exact:true}).fill("-1");
+ await page.getByLabel("Extrusion operation",{exact:true}).selectOption("remove");await page.getByLabel("Extrusion operation target",{exact:true}).selectOption({label:"Body 1"});
+ await page.getByRole("button",{name:"Apply sketch extrusion operation",exact:true}).click();
+ await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
+ await expect(page.getByText("Verified result volume: "+(9600-200*Math.PI).toFixed(4)+" mm³",{exact:true})).toBeVisible();
+ await expect(page.getByRole("status",{name:"Visible Boolean result count"})).toHaveText("1 of 1 Boolean results visible");
+ await expect(page.getByRole("button",{name:"Body 2 · current",exact:true})).toBeVisible();
+});

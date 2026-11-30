@@ -1,4 +1,4 @@
-import {regenerateStudioBody,saveBooleanFeature,type MultiStudio,type BooleanFeature} from "./cad-multi-studio";
+import {addStudioBody,regenerateStudioBody,saveBooleanFeature,type MultiStudio,type BooleanFeature} from "./cad-multi-studio";
 import {planStudioChain} from "./cad-boolean-chain";
 import type {ExtrusionEnd} from "./cad-extrusion-end";
 import type {FaceTermination} from "./cad-extrusion-target";
@@ -19,4 +19,13 @@ export function applyStudioExtrusion(doc:MultiStudio,command:ExtrusionCommand){
  const feature: BooleanFeature={id:c.featureId,name:name.slice(0,80),kind,target:c.targetId,tool:c.bodyId};
  const plan=planStudioChain(next,kind,feature.target,feature.tool);
  return {doc:saveBooleanFeature(next,feature),feature,plan};
+}
+
+/** Create a linked tool and apply its end conditions/operation as one immutable
+ * transaction. The initial positive-depth seed is never published separately. */
+export function createStudioExtrusion(doc:MultiStudio,sketchId:string,command:ExtrusionCommand){
+ if(!doc.sketches.some(s=>s.id===sketchId))throw Error("Choose an existing sketch.");
+ if(doc.bodies.some(b=>b.id===command.bodyId))throw Error("Extrusion body ID already exists.");
+ const seed=addStudioBody(doc,command.bodyId,command.name,command.face?8:command.depthMm,sketchId);
+ return applyStudioExtrusion(seed,command);
 }
