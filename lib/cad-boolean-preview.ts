@@ -3,7 +3,7 @@ import {boundsOfPoints,type Axis3} from "./assembly-placement";
 import {checkBooleanEvidence,type BooleanPlan} from "./cad-precision-boolean";
 /** Accept only bounded indexed tessellation from the precision worker. Verify the
  * actual displayed float32 triangles, not just the STEP's analytic properties. */
-export function validateBooleanPreview(plan:BooleanPlan,vertices:unknown,triangles:unknown){
+export function validateBooleanPreview(plan:Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">,vertices:unknown,triangles:unknown){
  if(!(Array.isArray(vertices)||vertices instanceof Float32Array||vertices instanceof Float64Array)||!(Array.isArray(triangles)||triangles instanceof Uint32Array||triangles instanceof Int32Array))throw Error("Invalid Boolean tessellation arrays.");
  if(vertices.length<12||vertices.length>270000||vertices.length%3||triangles.length<12||triangles.length>90000||triangles.length%3)throw Error("Boolean tessellation exceeds preview budget.");
  if(Array.from(vertices).some(v=>typeof v!=="number"||!Number.isFinite(v)||Math.abs(v)>3000))throw Error("Invalid Boolean preview vertex.");

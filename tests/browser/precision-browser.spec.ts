@@ -43,3 +43,17 @@ test("experimental multi-body Boolean executes and exports separate STEP",async(
  await expect(page.getByRole("button",{name:"Run precision Boolean"})).toBeEnabled();
  await expect(page.getByRole("button",{name:"Download Boolean STEP"})).toHaveCount(0);
 });
+
+test("saved Boolean result can be used as a downstream operand",async({page})=>{
+ test.skip(process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION!=="1"||process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT!=="1","isolated precision runtime only");test.setTimeout(90000);
+ await page.goto("/cad/multi");await page.getByRole("button",{name:"New block body"}).click();await page.getByRole("button",{name:"New block body"}).click();
+ await page.getByText("Sketch reference plane · XY",{exact:true}).click();await page.getByLabel("Origin X (mm)",{exact:true}).fill("20");await page.getByRole("button",{name:"Apply reference plane"}).click();
+ await page.getByText("Experimental precision Boolean",{exact:true}).click();
+ await page.getByLabel("Target body",{exact:true}).selectOption({label:"Body 1"});await page.getByLabel("Tool body",{exact:true}).selectOption({label:"Body 2"});
+ await page.getByRole("button",{name:"Save Boolean feature",exact:true}).click();
+ await page.getByLabel("Saved Boolean feature",{exact:true}).selectOption("");
+ await page.getByLabel("Target body",{exact:true}).selectOption({label:"Boolean 1 (Boolean result)"});await page.getByLabel("Tool body",{exact:true}).selectOption({label:"Body 1"});await page.getByLabel("Boolean operation",{exact:true}).selectOption("intersect");
+ await page.getByRole("button",{name:"Run precision Boolean"}).click();
+ await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
+ await expect(page.getByText("Verified result volume: 9600.0000 mm³")).toBeVisible();
+});

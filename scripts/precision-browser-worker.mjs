@@ -3,6 +3,7 @@ import * as replicad from "replicad";
 import initOC from "replicad-opencascadejs";
 import {buildPrecisionStep,precisionPlan,PRECISION_VOLUME_TOLERANCE} from "../lib/cad-precision-kernel.ts";
 import {buildBooleanStep,booleanPlan,checkBooleanEvidence} from "../lib/cad-precision-boolean.ts";
+import {analyzeBooleanChain,buildBooleanChain} from "../lib/cad-boolean-chain.ts";
 import {replicadBooleanKernel,inspectBooleanBody} from "../lib/cad-replicad-boolean.ts";
 import {replicadKernel} from "../lib/cad-replicad-adapter.ts";
 
@@ -19,10 +20,10 @@ const initialize=()=>runtime??=(async()=>{
 })();
 self.onmessage=async({data})=>{
  const id=data?.id;
- if(typeof id!=="string"||!["qualify","boolean"].includes(data?.type))return;
+ if(typeof id!=="string"||!["qualify","boolean","boolean-chain"].includes(data?.type))return;
  try{
-  if(data.type==="boolean"){
-   await initialize();const plan=booleanPlan(data.plan.kind,data.plan.a,data.plan.b),result=buildBooleanStep(plan,replicadBooleanKernel(replicad));
+  if(data.type==="boolean"||data.type==="boolean-chain"){
+   await initialize();const chained=data.type==="boolean-chain",plan=chained?analyzeBooleanChain(data.plan.nodes,data.plan.root):booleanPlan(data.plan.kind,data.plan.a,data.plan.b),result=chained?buildBooleanChain(plan,replicadBooleanKernel(replicad)):buildBooleanStep(plan,replicadBooleanKernel(replicad));
    const imported=await replicad.importSTEP(result.step);
    let roundTrip,vertices,triangles;try{roundTrip={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,roundTrip);
    const mesh=imported.mesh({tolerance:.01,angularTolerance:10});

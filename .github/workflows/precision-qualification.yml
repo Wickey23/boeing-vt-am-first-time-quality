@@ -6,6 +6,7 @@ on:
     paths:
       - 'lib/cad-precision-kernel.ts'
       - 'lib/cad-precision-boolean.ts'
+      - 'lib/cad-boolean-chain.ts'
       - 'lib/cad-boolean-preview.ts'
       - 'lib/cad-replicad-boolean.ts'
       - 'components/CadBooleanLab.tsx'
@@ -23,6 +24,7 @@ on:
     paths:
       - 'lib/cad-precision-kernel.ts'
       - 'lib/cad-precision-boolean.ts'
+      - 'lib/cad-boolean-chain.ts'
       - 'lib/cad-boolean-preview.ts'
       - 'lib/cad-replicad-boolean.ts'
       - 'components/CadBooleanLab.tsx'

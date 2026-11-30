@@ -5,7 +5,8 @@ import ViewerErrorBoundary from "./ViewerErrorBoundary";
 import {validateBooleanPreview} from "@/lib/cad-boolean-preview";
 import {saveBooleanFeature,removeBooleanFeature} from "@/lib/cad-multi-studio";
 const ResultViewport=dynamic(()=>import("./AssemblyViewport"),{ssr:false});
-import {planStudioBoolean,checkBooleanEvidence,type BooleanKind} from "@/lib/cad-precision-boolean";
+import {planStudioChain} from "@/lib/cad-boolean-chain";
+import {checkBooleanEvidence,type BooleanKind} from "@/lib/cad-precision-boolean";
 import type {MultiStudio} from "@/lib/cad-multi-studio";
 import {validateStepDownload} from "@/lib/cad-step-download";
 const enabled=process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION==="1"&&process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT==="1";
@@ -13,14 +14,13 @@ export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(
  const [featureId,setFeatureId]=useState(""),[featureName,setFeatureName]=useState("Boolean 1"),[definitionStatus,setDefinitionStatus]=useState("");
  const [target,setTarget]=useState(""),[tool,setTool]=useState(""),[kind,setKind]=useState<BooleanKind>("union"),[message,setMessage]=useState(""),[running,setRunning]=useState(false),[result,setResult]=useState<{signature:string;bytes:ArrayBuffer;volume:number;preview:ReturnType<typeof validateBooleanPreview>}|null>(null);
  const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
- const operands=doc.bodies.filter(b=>b.id===target||b.id===tool);
- const sources=doc.sketches.filter(s=>operands.some(b=>b.source?.sketchId===s.id));
- const signature=JSON.stringify([operands,sources,target,tool,kind]),current=result?.signature===signature?result:null;
+ let plan:ReturnType<typeof planStudioChain>|null=null,reason="";
+ try{plan=planStudioChain(doc,kind,target,tool,featureId);}catch(e){reason=e instanceof Error?e.message:"Invalid operands.";}
+ const signature=JSON.stringify([target,tool,kind,plan?.nodes??null]),current=plan&&result?.signature===signature?result:null;
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current!==null)clearTimeout(timer.current);timer.current=null;}
  useEffect(()=>()=>stop(),[]);
  useEffect(()=>{stop();setRunning(false);setResult(null);setMessage("");},[signature]);
- let plan:ReturnType<typeof planStudioBoolean>|null=null,reason="";
- try{plan=planStudioBoolean(doc,kind,target,tool);}catch(e){reason=e instanceof Error?e.message:"Invalid operands.";}
+
  function start(){
   if(!enabled||!plan||running)return;
   const expected=plan,id=crypto.randomUUID();stop();setRunning(true);setResult(null);setMessage("Running local precision Boolean…");
@@ -31,11 +31,11 @@ export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(
    w.onmessage=e=>{if(worker.current!==w||e.data?.id!==id)return;if(e.data.type==="error"){fail(String(e.data.message));return;}
     try{if(e.data.type!=="boolean-result")throw Error("Unexpected worker response.");checkBooleanEvidence(expected,e.data);checkBooleanEvidence(expected,e.data.roundTrip);const bytes=validateStepDownload(e.data.bytes,e.data.stepBytes),preview=validateBooleanPreview(expected,e.data.vertices,e.data.triangles);stop();setRunning(false);setResult({signature,bytes,volume:e.data.volumeMm3,preview});setMessage("Precision Boolean verified. Source bodies unchanged.");}catch(err){fail(err instanceof Error?err.message:"Boolean verification failed.");}
    };
-   timer.current=setTimeout(()=>fail("Boolean exceeded 60-second limit."),60000);w.postMessage({id,type:"boolean",plan:expected});
+   timer.current=setTimeout(()=>fail("Boolean exceeded 60-second limit."),60000);w.postMessage({id,type:"boolean-chain",plan:expected});
   }catch(e){stop();setRunning(false);setMessage(e instanceof Error?e.message:"Worker unavailable.");}
  }
  return <details className="cadEvidence"><summary>Experimental precision Boolean</summary>
- <p>Two translated, unrotated rectangular bodies, positive overlap and one solid result. Sources remain unchanged. Operation definitions can be saved and edited. Results are regenerated on demand and never replace source bodies.</p>
+ <p>Chain earlier Boolean results and translated, unrotated rectangular source bodies. Every operation requires positive overlap and one solid result. Sources remain unchanged. Operation definitions can be saved and edited. Results are regenerated on demand and never replace source bodies.</p>
  {!enabled?<p>Precision Boolean runtime is disabled in this build.</p>:<>
  <div className="cadSelectionBar"><label>Saved Boolean feature<select aria-label="Saved Boolean feature" value={featureId} onChange={e=>{const f=doc.booleans?.find(f=>f.id===e.target.value);setFeatureId(f?.id??"");if(f){setFeatureName(f.name);setKind(f.kind);setTarget(f.target);setTool(f.tool);}else{setFeatureName("Boolean "+((doc.booleans?.length??0)+1));setTarget("");setTool("");}setDefinitionStatus("");}}><option value="">New feature</option>{doc.booleans?.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
  <label>Boolean feature name<input aria-label="Boolean feature name" maxLength={80} value={featureName} onChange={e=>setFeatureName(e.target.value)}/></label>
@@ -43,9 +43,9 @@ export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(
  <button type="button" disabled={!featureId} onClick={()=>{if(!window.confirm("Delete this Boolean definition? Source bodies remain."))return;try{onChange(removeBooleanFeature(doc,featureId));setFeatureId("");setDefinitionStatus("Boolean definition removed.");}catch(e){setDefinitionStatus(e instanceof Error?e.message:"Delete failed.");}}}>Delete Boolean feature</button></div>
  {definitionStatus&&<p role="status" aria-label="Boolean definition status">{definitionStatus}</p>}
  <div className="cadSelectionBar"><label>Boolean operation<select aria-label="Boolean operation" value={kind} onChange={e=>setKind(e.target.value as BooleanKind)}>{["union","subtract","intersect"].map(k=><option key={k}>{k}</option>)}</select></label>
- <label>Target body<select aria-label="Target body" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Choose target</option>{doc.bodies.map(b=><option key={b.id} value={b.id}>{b.part.name}</option>)}</select></label>
- <label>Tool body<select aria-label="Tool body" value={tool} onChange={e=>setTool(e.target.value)}><option value="">Choose tool</option>{doc.bodies.map(b=><option key={b.id} value={b.id}>{b.part.name}</option>)}</select></label></div>
- {plan?<p>Expected result volume: {plan.expectedVolumeMm3.toFixed(4)} mm³</p>:<p>{reason}</p>}
+ <label>Target body<select aria-label="Target body" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Choose target</option>{doc.bodies.map(b=><option key={b.id} value={b.id}>{b.part.name}</option>)}{doc.booleans?.filter(f=>f.id!==featureId).map(f=><option key={f.id} value={f.id}>{f.name} (Boolean result)</option>)}</select></label>
+ <label>Tool body<select aria-label="Tool body" value={tool} onChange={e=>setTool(e.target.value)}><option value="">Choose tool</option>{doc.bodies.map(b=><option key={b.id} value={b.id}>{b.part.name}</option>)}{doc.booleans?.filter(f=>f.id!==featureId).map(f=><option key={f.id} value={f.id}>{f.name} (Boolean result)</option>)}</select></label></div>
+ {plan?<p>Expected result volume: {plan.expectedVolumeMm3.toFixed(4)} mm³ · {plan.operationCount} operation(s)</p>:<p>{reason}</p>}
  <button type="button" disabled={!plan||running} onClick={start}>Run precision Boolean</button>
  {running&&<button type="button" onClick={()=>{stop();setRunning(false);setMessage("Cancelled.");}}>Cancel Boolean</button>}
  {message&&<p role="status" aria-label="Boolean status">{message}</p>}

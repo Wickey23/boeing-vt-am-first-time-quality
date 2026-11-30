@@ -2,10 +2,10 @@ import {precisionPlan,PRECISION_VOLUME_TOLERANCE,type Point3,type PrecisionPrimi
 import {readSketchReference,XY_REFERENCE} from "./cad-reference-plane";
 import {linkedBodyStatus,type MultiStudio,type StudioBody} from "./cad-multi-studio";
 export type BooleanKind="union"|"subtract"|"intersect";
-type Box=Extract<PrecisionPrimitive,{kind:"box"}>;
+export type Box=Extract<PrecisionPrimitive,{kind:"box"}>;
 export type BooleanPlan={kind:BooleanKind;a:Box;b:Box;expectedVolumeMm3:number;expectedBounds:[Point3,Point3]};
 const volume=(b:Box)=>b.max.reduce((n,v,i)=>n*(v-b.min[i]),1);
-function readBox(value:unknown):Box{
+export function readBox(value:unknown):Box{
  const b=value as Box;
  if(!b||b.kind!=="box"||![b.min,b.max].every(p=>Array.isArray(p)&&p.length===3&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=3000))||b.max.some((v,i)=>v-b.min[i]<.1||v-b.min[i]>2000))throw Error("Invalid Boolean box.");
  return {kind:"box",min:[...b.min],max:[...b.max]};
@@ -29,7 +29,7 @@ export function booleanPlan(kind:BooleanKind,aValue:unknown,bValue:unknown):Bool
  }
  return {kind,a,b,expectedVolumeMm3,expectedBounds};
 }
-function bodyBox(doc:MultiStudio,body:StudioBody):Box{
+export function bodyBox(doc:MultiStudio,body:StudioBody):Box{
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
  const p=precisionPlan(body.part),frame=readSketchReference(body.reference??XY_REFERENCE);
  if(p.base.kind!=="box"||p.operations.length||frame.rotationDeg.some(v=>v!==0))throw Error("Initial precision Boolean supports translated, unrotated rectangular solids without secondary features.");
@@ -43,7 +43,7 @@ export function planStudioBoolean(doc:MultiStudio,kind:BooleanKind,target:string
  return booleanPlan(kind,bodyBox(doc,a),bodyBox(doc,b));
 }
 export interface BooleanKernel<S> extends PrecisionKernel<S>{intersect(a:S,b:S):S;inspect(s:S):{solidCount:number;bounds:[Point3,Point3]}}
-export function checkBooleanEvidence(plan:BooleanPlan,e:{volumeMm3:number;solidCount:number;bounds:[Point3,Point3]}){
+export function checkBooleanEvidence(plan:Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">,e:{volumeMm3:number;solidCount:number;bounds:[Point3,Point3]}){
  if(e.solidCount!==1||!Number.isFinite(e.volumeMm3)||Math.abs(e.volumeMm3-plan.expectedVolumeMm3)/plan.expectedVolumeMm3>PRECISION_VOLUME_TOLERANCE)throw Error("Boolean volume or single-solid verification failed.");
  if(!Array.isArray(e.bounds)||e.bounds.length!==2||e.bounds.some((p,i)=>!Array.isArray(p)||p.length!==3||p.some((v,j)=>!Number.isFinite(v)||Math.abs(v-plan.expectedBounds[i][j])>1e-4)))throw Error("Boolean bounds verification failed.");
 }

@@ -45,9 +45,18 @@ export function readMultiStudio(value:unknown):MultiStudio{
  const raw=d.booleans;
  if(raw!==undefined&&(!Array.isArray(raw)||raw.length>24))throw Error("Invalid Boolean feature list.");
  const booleans=raw?.map(f=>{
-  if(!f||!nameOk(f.name)||!["union","subtract","intersect"].includes(f.kind)||f.target===f.tool||!bodies.some(b=>b.id===f.target)||!bodies.some(b=>b.id===f.tool))throw Error("Invalid Boolean feature operands.");
+  if(!f||!nameOk(f.name)||!["union","subtract","intersect"].includes(f.kind)||f.target===f.tool||!idOk(f.target)||!idOk(f.tool))throw Error("Invalid Boolean feature operands.");
   addId(f.id);return {id:f.id,name:f.name,kind:f.kind,target:f.target,tool:f.tool};
  });
+ // Enforce a DAG, with references restricted to bodies and Boolean definitions.
+ const bodyIds=new Set(bodies.map(b=>b.id)),byId=new Map(booleans?.map(f=>[f.id,f])??[]),visiting=new Set<string>(),done=new Set<string>();
+ function visit(id:string){
+  if(bodyIds.has(id)||done.has(id))return;
+  const f=byId.get(id);if(!f)throw Error("Invalid Boolean feature operands.");
+  if(visiting.has(id))throw Error("Boolean dependency cycle.");
+  visiting.add(id);visit(f.target);visit(f.tool);visiting.delete(id);done.add(id);
+ }
+ for(const f of booleans??[])visit(f.id);
  return {schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies,...(booleans?{booleans}:{})};
 }
 export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{return readMultiStudio({...d,sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[]}]});}
@@ -99,6 +108,7 @@ export function saveBooleanFeature(d:MultiStudio,feature:BooleanFeature):MultiSt
 }
 export function removeBooleanFeature(d:MultiStudio,id:string):MultiStudio{
  if(!d.booleans?.some(f=>f.id===id))throw Error("Boolean feature missing.");
+ if(d.booleans.some(f=>f.target===id||f.tool===id))throw Error("Remove dependent Boolean features first.");
  return readMultiStudio({...d,booleans:d.booleans.filter(f=>f.id!==id)});
 }
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
