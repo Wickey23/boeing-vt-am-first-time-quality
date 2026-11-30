@@ -1,5 +1,6 @@
 "use client";
-import {useRef,useState,type PointerEvent} from "react";
+import {useRef,useState,type PointerEvent,type ReactNode} from "react";
+import {createPortal} from "react-dom";
 import {pickSketchDragTarget,sketchDragPreview,sketchHandles,type DragTarget} from "@/lib/cad-sketch-drag";
 import CadSketchConstraints from "./CadSketchConstraints";
 import CadSketchEditTools from "./CadSketchEditTools";
@@ -10,7 +11,7 @@ import {addSketchEntities,arcEndpoints,approximateSketchEllipse,sketchToolPointC
 import {snapSketchPoint} from "@/lib/cad-sketch";
 import type {CadPart} from "@/lib/native-cad-part";
 
-export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints,planeLabel="XY",applyLabel="Use sketch as base profile",persistenceNote="Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports."}:{planeLabel?:string;applyLabel?:string;persistenceNote?:string;sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
+export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints,planeLabel="XY",applyLabel="Use sketch as base profile",canvasTarget,toolbarTarget,persistenceNote="Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports."}:{canvasTarget?:HTMLElement|null;toolbarTarget?:HTMLElement|null;planeLabel?:string;applyLabel?:string;persistenceNote?:string;sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
  const [tool,setTool]=useState<EntityTool|"select"|"drag">("line"),[construction,setConstruction]=useState(false),[pending,setPending]=useState<SketchPoint2[]>([]),[selected,setSelected]=useState(""),[error,setError]=useState(""),[grid,setGrid]=useState(1),[span,setSpan]=useState(100);
  const [dragPreview,setDragPreview]=useState<SketchDocument|null>(null),[dragStatus,setDragStatus]=useState("");
  const gesture=useRef<{pointer:number;source:SketchDocument;constraints:Constraint[];target:DragTarget;start:SketchPoint2;clientX:number;clientY:number;grid:number;moved:boolean}|null>(null);
@@ -37,14 +38,15 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
  const renderedSketch=dragPreview??sketch;
  const activeEntity=renderedSketch.entities.find(e=>e.id===selected);
  function change(e:SketchEntity){handle(()=>{requireUnconstrained([e.id],constraints);onSketch(updateSketchEntity(sketch,e.id,e));});}
+ const place=(node:ReactNode,target?:HTMLElement|null)=>target?createPortal(node,target):node;
  return <div className="cadEntitySketch">
-  <div className="cadSelectionBar"><strong>Entity sketch · {planeLabel}</strong>{(["select","drag","line","rectangle","circle","arc","three-point arc","ellipse","spline","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{if(gesture.current)cancelDrag();setTool(t);setPending([]);setError("");setDragStatus("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
+  {place(<div className="cadSelectionBar cadSketchDrawingTools"><strong>Entity sketch · {planeLabel}</strong>{(["select","drag","line","rectangle","circle","arc","three-point arc","ellipse","spline","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{if(gesture.current)cancelDrag();setTool(t);setPending([]);setError("");setDragStatus("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
    <label><input type="checkbox" checked={construction} onChange={e=>{setConstruction(e.target.checked);setPending([]);}}/>Construction</label>
    <label>Grid (mm)<select value={grid} onChange={e=>{setGrid(Number(e.target.value));setPending([]);}}>{[.1,.5,1,5,10].map(n=><option key={n}>{n}</option>)}</select></label>
    <label>View width (mm)<select value={span} onChange={e=>{setSpan(Number(e.target.value));setPending([]);}}>{[25,50,100,200,500,1000,2000].map(n=><option key={n}>{n}</option>)}</select></label>
-  </div>
+  </div>,toolbarTarget)}
   <small>{instruction}. {pending.length} point(s) entered. Grid-snapped; constraints are solved explicitly.</small>
-  <svg aria-label="Entity drawing plane" tabIndex={0} onKeyDown={e=>{if(e.key==="Escape"&&gesture.current){e.preventDefault();e.stopPropagation();cancelDrag();}else if(e.key==="Escape"&&pending.length){e.preventDefault();e.stopPropagation();setPending([]);}}} onPointerMove={e=>previewDrag(e)} onPointerUp={e=>previewDrag(e,true)} onPointerCancel={()=>{if(gesture.current)cancelDrag();}} onLostPointerCapture={()=>{if(gesture.current)cancelDrag();}} viewBox="0 0 300 300" style={{width:"100%",maxHeight:420,background:"white",border:"1px solid #aebdca",touchAction:"none",cursor:tool==="drag"?"move":tool==="select"?"default":"crosshair"}} onPointerDown={e=>{
+  {place(<svg aria-label="Entity drawing plane" tabIndex={0} onKeyDown={e=>{if(e.key==="Escape"&&gesture.current){e.preventDefault();e.stopPropagation();cancelDrag();}else if(e.key==="Escape"&&pending.length){e.preventDefault();e.stopPropagation();setPending([]);}}} onPointerMove={e=>previewDrag(e)} onPointerUp={e=>previewDrag(e,true)} onPointerCancel={()=>{if(gesture.current)cancelDrag();}} onLostPointerCapture={()=>{if(gesture.current)cancelDrag();}} viewBox="0 0 300 300" style={{width:"100%",maxHeight:420,background:"white",border:"1px solid #aebdca",touchAction:"none",cursor:tool==="drag"?"move":tool==="select"?"default":"crosshair"}} onPointerDown={e=>{
    if(e.button!==0)return;
    const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;
    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
@@ -69,7 +71,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
    })}
    {tool==="drag"&&activeEntity&&sketchHandles(activeEntity).map(h=>{const p=xy(h.point);return <rect key={h.kind} x={p.x-3} y={p.y-3} width="6" height="6" fill="#fff" stroke="#df902a" strokeWidth="1.5" pointerEvents="none"/>;})}
    {pending.map((p,i)=>{const q=xy(p);return <circle key={i} cx={q.x} cy={q.y} r={3} fill="#df902a"/>;})}
-  </svg>
+  </svg>,canvasTarget)}
   {dragStatus&&<p role="status" aria-label="Sketch drag status">{dragStatus}</p>}
   <div className="cadSelectionBar">
    <label>Sketch entity<select aria-label="Sketch entity" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select entity…</option>{sketch.entities.map((e,i)=><option key={e.id} value={e.id}>{i+1}. {e.kind}{e.construction?" (construction)":""}</option>)}</select></label>
