@@ -79,6 +79,13 @@ export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm
  const part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});const reference=s?s.reference:b.reference;exportReferenceBody(part,reference??XY_REFERENCE);
  return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
 }
+/** Independent solids may be moved without breaking a sketch dependency. */
+export function setIndependentBodyReference(d:MultiStudio,id:string,reference:SketchReference):MultiStudio{
+ const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
+ if(b.source)throw Error("Move the source sketch reference and regenerate a linked body.");
+ const frame=readSketchReference(reference);exportReferenceBody(b.part,frame);
+ return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{...x,reference:frame}:x)});
+}
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
  if(d.bodies.some(b=>b.source?.sketchId===id))throw Error("Remove dependent bodies before deleting this sketch.");
  if(!d.sketches.some(s=>s.id===id)&&!d.bodies.some(b=>b.id===id))throw Error("Document item missing.");

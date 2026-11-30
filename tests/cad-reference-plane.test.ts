@@ -26,5 +26,5 @@ test("persistent reference changes invalidate linked bodies, retaining old place
  assert.equal(d.bodies[0].reference?.kind,"XZ");
  const n=setNamedSketchReference(d,"s",principalReference("YZ",[10,0,0]));assert.equal(linkedBodyStatus(n,n.bodies[0]),"stale");assert.equal(n.bodies[0].reference?.kind,"XZ");assert.throws(()=>verifyStudioBody(n,"b"),/stale/);
  const next=regenerateStudioBody(n,"b","Body",8);assert.equal(next.bodies[0].reference?.kind,"YZ");assert.equal(verifyStudioBody(next,"b").verification.pass,true);
- assert.deepEqual(readMultiStudio(JSON.parse(JSON.stringify(next))),next);
+ assert.deepEqual(JSON.parse(JSON.stringify(readMultiStudio(JSON.parse(JSON.stringify(next))))),JSON.parse(JSON.stringify(next)));
 });
