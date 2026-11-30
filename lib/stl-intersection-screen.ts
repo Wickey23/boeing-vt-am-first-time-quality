@@ -28,30 +28,48 @@ export function screenTriangleIntersections(triangles:readonly AuditTriangle[],m
  const result=(status:IntersectionScreen["status"],pair?:[number,number]):IntersectionScreen=>({status,testedPairs,sweepPairs,pair,toleranceMm});
  if(triangles.length>100000)return result("budget-exceeded");
  const bounds=triangles.map((t,i)=>({i,lo:[0,1,2].map(d=>Math.min(...t.points.map(p=>p[d]))),hi:[0,1,2].map(d=>Math.max(...t.points.map(p=>p[d])))}));
- // Count overlapping interval pairs on each axis with sorted endpoints. Choose
- // the smallest candidate set; the same pair budget and full 3D narrow phase remain.
- const cost=[0,1,2].map(d=>{
-  const starts=bounds.map(b=>b.lo[d]).sort((a,b)=>a-b),ends=bounds.map(b=>b.hi[d]).sort((a,b)=>a-b);
-  let expired=0,total=0;
-  for(let i=0;i<starts.length;i++){
-   while(expired<ends.length&&ends[expired]+toleranceMm<starts[i])expired++;
-   total+=i-expired;
-  }
-  return total;
- });
- const axis=cost.indexOf(Math.min(...cost));
- bounds.sort((a,b)=>a.lo[axis]-b.lo[axis]||a.i-b.i);
- for(let i=0;i<bounds.length;i++){
-  const a=bounds[i];
-  for(let j=i+1;j<bounds.length;j++){
-   const b=bounds[j];if(b.lo[axis]>a.hi[axis]+toleranceMm)break;
-   if(sweepPairs>=maxSweepPairs)return result("budget-exceeded");
-   sweepPairs++;
-   if([0,1,2].some(d=>a.hi[d]<b.lo[d]-toleranceMm||b.hi[d]<a.lo[d]-toleranceMm))continue;
-   const x=triangles[a.i],y=triangles[b.i];
-   if(x.ids.some(id=>y.ids.includes(id)))continue;
-   testedPairs++;
-   if(trianglesIntersect(x.points,y.points,toleranceMm))return result("intersection",[a.i,b.i]);
+ // Median-split bounding volume hierarchy. Disjoint node pairs cannot contain
+ // intersecting triangles. Traverse each unordered pair once, retaining the SAT
+ // narrow phase, tolerance, and fail-closed work budget.
+ type Bounds=typeof bounds[number];
+ type Node={lo:number[];hi:number[];count:number;items?:Bounds[];left?:Node;right?:Node};
+ const build=(items:Bounds[]):Node=>{
+  const lo=[0,1,2].map(d=>items.reduce((n,b)=>Math.min(n,b.lo[d]),Infinity));
+  const hi=[0,1,2].map(d=>items.reduce((n,b)=>Math.max(n,b.hi[d]),-Infinity));
+  if(items.length<=8)return {lo,hi,count:items.length,items};
+  const centerSpan=[0,1,2].map(d=>items.reduce((n,b)=>Math.max(n,(b.lo[d]+b.hi[d])/2),-Infinity)-items.reduce((n,b)=>Math.min(n,(b.lo[d]+b.hi[d])/2),Infinity));
+  const axis=centerSpan.indexOf(Math.max(...centerSpan));
+  items.sort((a,b)=>(a.lo[axis]+a.hi[axis])-(b.lo[axis]+b.hi[axis])||a.i-b.i);
+  const mid=Math.floor(items.length/2);
+  return {lo,hi,count:items.length,left:build(items.slice(0,mid)),right:build(items.slice(mid))};
+ };
+ const overlap=(a:{lo:number[];hi:number[]},b:{lo:number[];hi:number[]})=>[0,1,2].every(d=>a.hi[d]>=b.lo[d]-toleranceMm&&b.hi[d]>=a.lo[d]-toleranceMm);
+ if(bounds.length<2)return result("clear-screen");
+ const root=build(bounds);
+ const stack:Array<[Node,Node]>=[[root,root]];
+ // Bound hierarchy traversal independently of the triangle pair budget.
+ let nodeVisits=0;
+ while(stack.length){
+  if(nodeVisits++>=maxSweepPairs)return result("budget-exceeded");
+  const [a,b]=stack.pop()!;
+  if(!overlap(a,b))continue;
+  if(a.items&&b.items){
+   for(let i=0;i<a.items.length;i++)for(let j=a===b?i+1:0;j<b.items.length;j++){
+    if(sweepPairs>=maxSweepPairs)return result("budget-exceeded");
+    sweepPairs++;
+    const x=a.items[i],y=b.items[j];
+    if(!overlap(x,y))continue;
+    const t=triangles[x.i],u=triangles[y.i];
+    if(t.ids.some(id=>u.ids.includes(id)))continue;
+    testedPairs++;
+    if(trianglesIntersect(t.points,u.points,toleranceMm))return result("intersection",[Math.min(x.i,y.i),Math.max(x.i,y.i)]);
+   }
+  }else if(a===b){
+   stack.push([a.left!,a.left!],[a.left!,a.right!],[a.right!,a.right!]);
+  }else if(!a.items&&(b.items||a.count>=b.count)){
+   stack.push([a.left!,b],[a.right!,b]);
+  }else{
+   stack.push([a,b.left!],[a,b.right!]);
   }
  }
  return result("clear-screen");
