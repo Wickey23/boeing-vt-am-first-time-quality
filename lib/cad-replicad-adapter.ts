@@ -19,6 +19,18 @@ export function replicadKernel(api:ReplicadApi):PrecisionKernel<ReplicadBody>{
  return {
   create:p=>{
    if(p.kind==="box")return api.makeBox(p.min,p.max);
+   if(p.kind==="oriented-box"){
+    const offset=(q:Point3)=>q.map((v,i)=>v+p.origin[i]) as Point3;
+    let shape=api.makeBox(offset(p.min),offset(p.max));
+    // R = Rx Ry Rz, about the translated local origin, matching placePoint.
+    for(const i of [2,1,0]){
+     if(p.rotationDeg[i]===0)continue;
+     if(!shape.rotate){shape.delete();throw Error("Precision rotation API unavailable.");}
+     const axis:Point3=[0,0,0];axis[i]=1;
+     shape=shape.rotate(p.rotationDeg[i],p.origin,axis);
+    }
+    return shape;
+   }
    if(p.kind==="rotated-box"){
     const shape=api.makeBox(p.min,p.max);
     if(!shape.rotate){shape.delete();throw Error("Precision rotation API unavailable.");}

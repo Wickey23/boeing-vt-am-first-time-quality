@@ -5,7 +5,17 @@ import {placePoint} from "./assembly-placement";
 import {linkedBodyStatus,type MultiStudio,type StudioBody} from "./cad-multi-studio";
 export type AxialCylinder=Extract<PrecisionPrimitive,{kind:"cylinder"}>&{direction:Point3};
 export type RotatedBox=Extract<PrecisionPrimitive,{kind:"rotated-box"}>;
-export type BooleanPrimitive=Box|AxialCylinder|RotatedBox;
+export type OrientedBox=Extract<PrecisionPrimitive,{kind:"oriented-box"}>;
+export type BooleanPrimitive=Box|AxialCylinder|RotatedBox|OrientedBox;
+export function readOrientedBox(value:unknown):OrientedBox{
+ const p=value as OrientedBox;
+ if(!p||p.kind!=="oriented-box"||!Array.isArray(p.origin)||p.origin.length!==3||p.origin.some(v=>!Number.isFinite(v)||Math.abs(v)>1000)||!Array.isArray(p.rotationDeg)||p.rotationDeg.length!==3||p.rotationDeg.some(v=>!Number.isFinite(v)||Math.abs(v)>360))throw Error("Invalid oriented box placement.");
+ const b=readBox({kind:"box",min:p.min,max:p.max});
+ for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]])for(const z of [b.min[2],b.max[2]]){
+  if(placePoint([x,y,z],{translationMm:p.origin,rotationDeg:p.rotationDeg}).some(v=>Math.abs(v)>3000))throw Error("Oriented box exceeds coordinate limits.");
+ }
+ return {kind:"oriented-box",min:b.min,max:b.max,origin:[...p.origin],rotationDeg:[...p.rotationDeg]};
+}
 export function readRotatedBox(value:unknown):RotatedBox{
  const p=value as RotatedBox;
  if(!p||p.kind!=="rotated-box"||!Number.isFinite(p.angleDeg)||Math.abs(p.angleDeg)>360)throw Error("Invalid rotated box.");
@@ -32,7 +42,9 @@ export function primitiveForBody(doc:MultiStudio,body:StudioBody):BooleanPrimiti
  if(p.kind==="box"){
   if(frame.rotationDeg[0]%360===0&&frame.rotationDeg[1]%360===0&&frame.rotationDeg[2]%90!==0){return readRotatedBox({kind:"rotated-box",min:p.min.map((v,i)=>v+frame.originMm[i]),max:p.max.map((v,i)=>v+frame.originMm[i]),angleDeg:frame.rotationDeg[2]});}
   // A signed permutation is an exact orthogonal transform; use its matrix rather than rounded world bounds.
-  const dirs=[vector([1,0,0]),vector([0,1,0]),vector([0,0,1])];
+  let dirs:Point3[];
+  try{dirs=[vector([1,0,0]),vector([0,1,0]),vector([0,0,1])];}
+  catch{return readOrientedBox({kind:"oriented-box",min:p.min,max:p.max,origin:frame.originMm,rotationDeg:frame.rotationDeg});}
   const min=frame.originMm.slice() as Point3,max=frame.originMm.slice() as Point3;
   for(let i=0;i<3;i++){const j=axis(dirs[i]),sign=dirs[i][j];min[j]+=sign===1?p.min[i]:-p.max[i];max[j]+=sign===1?p.max[i]:-p.min[i];}
   return readBox({kind:"box",min,max});

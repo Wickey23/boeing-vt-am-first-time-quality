@@ -17,5 +17,5 @@ test("rotated document bodies retain explicit orientation in chain plans",()=>{
  d=setIndependentBodyReference(d,"b",{kind:"custom",originMm:[0,0,0],rotationDeg:[0,0,30]});
  const p=planStudioChain(d,"intersect","a","b");assert.equal(p.nodes[1].kind,"rotated-box");assert.ok(p.expectedVolumeMm3>0&&p.expectedVolumeMm3<9600);
  const tilted=setIndependentBodyReference(d,"b",{kind:"custom",originMm:[0,0,0],rotationDeg:[30,0,0]});
- assert.throws(()=>planStudioChain(tilted,"intersect","a","b"),/principal-axis/);
+ assert.equal(planStudioChain(tilted,"intersect","a","b").nodes[1].kind,"oriented-box");
 });

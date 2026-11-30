@@ -1,11 +1,12 @@
 import {readBox,checkBooleanEvidence,type Box,type BooleanKind,type BooleanPlan,type BooleanKernel} from "./cad-precision-boolean";
-import {primitiveForBody,readAxialCylinder,readRotatedBox,type RotatedBox,type AxialCylinder} from "./cad-boolean-primitives";
+import {primitiveForBody,readAxialCylinder,readRotatedBox,readOrientedBox,type OrientedBox,type RotatedBox,type AxialCylinder} from "./cad-boolean-primitives";
+import {analyzeOrientedStages} from "./cad-oriented-boolean";
 import {analyzeRotatedStages} from "./cad-rotated-boolean";
 import {analyzeMixedStages} from "./cad-mixed-boolean";
 import {analyzeCoaxialStages} from "./cad-coaxial-boolean";
 import type {Point3} from "./cad-precision-kernel";
 import type {MultiStudio} from "./cad-multi-studio";
-type Node={id:string;kind:"box";box:Box}|{id:string;kind:"rotated-box";box:RotatedBox}|{id:string;kind:"cylinder";cylinder:AxialCylinder}|{id:string;kind:BooleanKind;target:string;tool:string};
+type Node={id:string;kind:"box";box:Box}|{id:string;kind:"oriented-box";box:OrientedBox}|{id:string;kind:"rotated-box";box:RotatedBox}|{id:string;kind:"cylinder";cylinder:AxialCylinder}|{id:string;kind:BooleanKind;target:string;tool:string};
 type Evidence=Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">;
 export type ChainPlan=Evidence&{nodes:Node[];root:string;stages:Record<string,Evidence>;operationCount:number;curved?:boolean};
 const ROOT="@result";
@@ -16,7 +17,7 @@ export function planStudioChain(doc:MultiStudio,kind:BooleanKind,target:string,t
   if(done.has(id))return;
   if(id===ROOT)throw Error("Reserved operand ID.");
   const b=doc.bodies.find(b=>b.id===id);
-  if(b){const p=primitiveForBody(doc,b);nodes.push(p.kind==="box"?{id,kind:"box",box:p}:p.kind==="rotated-box"?{id,kind:"rotated-box",box:p}:{id,kind:"cylinder",cylinder:p});}
+  if(b){const p=primitiveForBody(doc,b);nodes.push(p.kind==="box"?{id,kind:"box",box:p}:p.kind==="rotated-box"?{id,kind:"rotated-box",box:p}:p.kind==="oriented-box"?{id,kind:"oriented-box",box:p}:{id,kind:"cylinder",cylinder:p});}
   else{
    const f=doc.booleans?.find(f=>f.id===id);if(!f)throw Error("Choose existing operands.");
    visiting.add(id);visit(f.target);visit(f.tool);visiting.delete(id);
@@ -36,18 +37,25 @@ export function analyzeBooleanChain(raw:unknown,root:string):ChainPlan{
  for(const n of raw){
   if(!n||typeof n.id!=="string"||!n.id||n.id.length>100||seen.has(n.id))throw Error("Invalid chain node ID.");
   if(n.kind==="box")nodes.push({id:n.id,kind:"box",box:readBox(n.box)});
+  else if(n.kind==="oriented-box")nodes.push({id:n.id,kind:"oriented-box",box:readOrientedBox(n.box)});
   else if(n.kind==="rotated-box")nodes.push({id:n.id,kind:"rotated-box",box:readRotatedBox(n.box)});
   else if(n.kind==="cylinder")nodes.push({id:n.id,kind:"cylinder",cylinder:readAxialCylinder(n.cylinder)});
   else{if(!["union","subtract","intersect"].includes(n.kind)||n.target===n.tool||!seen.has(n.target)||!seen.has(n.tool))throw Error("Chain operands must precede their operation.");nodes.push({id:n.id,kind:n.kind,target:n.target,tool:n.tool});}
   seen.add(n.id);
  }
- if(nodes.at(-1)?.id!==root||["box","cylinder","rotated-box"].includes(nodes.at(-1)?.kind??""))throw Error("Invalid chain root.");
- if(nodes.some(n=>n.kind==="rotated-box")){
+ if(nodes.at(-1)?.id!==root||["box","cylinder","rotated-box","oriented-box"].includes(nodes.at(-1)?.kind??""))throw Error("Invalid chain root.");
+ if(nodes.some(n=>n.kind==="oriented-box")){
+  if(nodes.some(n=>n.kind==="cylinder"))throw Error("Fully oriented rectangular/cylindrical mixtures are not yet qualified.");
+  const stages=analyzeOrientedStages(nodes.filter((n):n is Exclude<Node,{kind:"cylinder"}>=>n.kind!=="cylinder"));
+  return {nodes,root,stages,...stages[root],operationCount:nodes.filter(n=>n.kind!=="box"&&n.kind!=="rotated-box"&&n.kind!=="oriented-box").length};
+ }
+ const planar=nodes.filter((n):n is Exclude<Node,{kind:"oriented-box"}>=>n.kind!=="oriented-box");
+ if(planar.some(n=>n.kind==="rotated-box")){
   if(nodes.some(n=>n.kind==="cylinder"))throw Error("Oblique rectangular/cylindrical mixtures are not yet qualified.");
-  const stages=analyzeRotatedStages(nodes.filter((n):n is Exclude<Node,{kind:"cylinder"}>=>n.kind!=="cylinder"));
+  const stages=analyzeRotatedStages(planar.filter((n):n is Exclude<typeof n,{kind:"cylinder"}>=>n.kind!=="cylinder"));
   return {nodes,root,stages,...stages[root],operationCount:nodes.filter(n=>n.kind!=="box"&&n.kind!=="rotated-box").length};
  }
- const ordinary=nodes.filter((n):n is Exclude<Node,{kind:"rotated-box"}>=>n.kind!=="rotated-box");
+ const ordinary=planar.filter((n):n is Exclude<typeof n,{kind:"rotated-box"}>=>n.kind!=="rotated-box");
  const cylinders=ordinary.filter(n=>n.kind==="cylinder");
  if(cylinders.length){
   const boxCount=nodes.filter(n=>n.kind==="box").length;
@@ -97,12 +105,12 @@ export function buildBooleanChain<S>(input:ChainPlan,kernel:BooleanKernel<S>){
  try{
   for(const n of plan.nodes){
    let shape:S;
-   if(n.kind==="box"||n.kind==="rotated-box")shape=kernel.create(n.box);
+   if(n.kind==="box"||n.kind==="rotated-box"||n.kind==="oriented-box")shape=kernel.create(n.box);
    else if(n.kind==="cylinder")shape=kernel.create(n.cylinder);
    else{const a=shapes.get(n.target)!,b=shapes.get(n.tool)!;shape=n.kind==="union"?kernel.fuse(a,b):n.kind==="subtract"?kernel.cut(a,b):kernel.intersect(a,b);}
    if(owned.includes(shape))throw Error("Boolean returned an already owned handle.");
    owned.push(shape);shapes.set(n.id,shape);inspect(n.id,shape);
-   if(n.kind!=="box"&&n.kind!=="rotated-box"&&n.kind!=="cylinder"){inspect(n.target,shapes.get(n.target)!);inspect(n.tool,shapes.get(n.tool)!);}
+   if(n.kind!=="box"&&n.kind!=="rotated-box"&&n.kind!=="oriented-box"&&n.kind!=="cylinder"){inspect(n.target,shapes.get(n.target)!);inspect(n.tool,shapes.get(n.tool)!);}
   }
   const final=shapes.get(plan.root)!,evidence=inspect(plan.root,final),step=kernel.step(final);
   if(!(step instanceof Blob)||!step.size)throw Error("Missing Boolean STEP.");

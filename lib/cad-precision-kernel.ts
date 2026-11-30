@@ -2,7 +2,7 @@ import {validateCadPart,cadPartMetrics,type CadPart} from "./native-cad-part";
 import {activeCadDefinition} from "./cad-feature-state";
 import {expandCadPatterns} from "./cad-patterns";
 export type Point3=[number,number,number];
-export type PrecisionPrimitive={kind:"box";min:Point3;max:Point3}|{kind:"rotated-box";min:Point3;max:Point3;angleDeg:number}|{kind:"cylinder";radiusMm:number;heightMm:number;origin:Point3;direction?:Point3};
+export type PrecisionPrimitive={kind:"box";min:Point3;max:Point3}|{kind:"rotated-box";min:Point3;max:Point3;angleDeg:number}|{kind:"oriented-box";min:Point3;max:Point3;origin:Point3;rotationDeg:Point3}|{kind:"cylinder";radiusMm:number;heightMm:number;origin:Point3;direction?:Point3};
 export type PrecisionOperation={id:string;kind:"cut"|"fuse";tool:PrecisionPrimitive};
 export type PrecisionPlan={base:PrecisionPrimitive;operations:PrecisionOperation[];nominalVolumeMm3:number};
 /** First migration subset. Unsupported definitions must not be silently flattened to STL. */
