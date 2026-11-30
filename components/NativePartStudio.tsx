@@ -1,5 +1,8 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type MouseEvent,type KeyboardEvent} from "react";
+import CadContextMenu,{menuPosition,keyboardMenuPosition,type ContextPosition} from "./CadContextMenu";
+import {commandContextActions,featureContextActions,WORKSPACE_CONTEXT_COMMANDS,type FeatureMenuKind} from "@/lib/cad-context-menu";
+import type {PartCommandBindings} from "@/lib/cad-command-registry";
 import {Box,SquarePen,ArrowUpFromLine,RotateCw,CircleDot,Layers,CornerUpRight,Undo2,Redo2,Save,FolderOpen,Download,Boxes,Activity,ListTree} from "lucide-react";
 import CadPartCommandBar from "./CadPartCommandBar";
 import CadFeatureActions from "./CadFeatureActions";
@@ -32,6 +35,7 @@ const KEY="orientai-native-part-v1";
 export default function NativePartStudio(){
  const a=useAnalysis(),router=useRouter();
  const [documentScope,setDocumentScope]=useState(0);
+ const [context,setContext]=useState<{position:ContextPosition;kind:"workspace"|FeatureMenuKind;id?:string;source:CadPart;scope:number}|null>(null);
  const [history,setHistory]=useState<CadPart[]>([DEFAULT_CAD_PART]),[index,setIndex]=useState(0);
  const [draft,setDraft]=useState<CadPart>(DEFAULT_CAD_PART),[url,setUrl]=useState<string>();
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -130,9 +134,7 @@ export default function NativePartStudio(){
   }catch(e){setError(e instanceof Error?e.message:"Could not send part to analysis.");}
  }
  const buttonStyle={padding:"7px 12px",border:"1px solid #aebdca",borderRadius:4,background:"#f4f7fa",color:"#29475d"};
- return <main className="cadDoc">
-  <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
-  <CadPartCommandBar bindings={{
+ const bindings:PartCommandBindings={
    regenerate:{run:apply,disabled:!dirty},
    sketch:{run:()=>setSketchOpen(v=>!v),disabled:["revolve","loft","sweep"].includes(draft.profile),pressed:sketchOpen,label:sketchOpen?"3D workspace":"Edit XY sketch"},
    extrude:{run:()=>focusFeature("cad-profile",["revolve","loft","sweep"].includes(draft.profile)?"rectangle":undefined),pressed:focus==="cad-profile"&&!["revolve","loft","sweep"].includes(draft.profile)},
@@ -151,23 +153,40 @@ export default function NativePartStudio(){
    open:{run:()=>importInput.current?.click()},
    assembly:{run:()=>{if(unsaved&&!window.confirm("Insert this revision snapshot without saving the Part Studio document?"))return;try{sessionStorage.setItem("orientai-assembly-handoff-v1",JSON.stringify(current));router.push("/cad/assembly");}catch(e){setError(e instanceof Error?e.message:"Assembly handoff failed.");}},disabled:dirty||meshResult?.part!==current},
    analyze:{run:analyze,disabled:dirty||!a.ready||meshResult?.part!==current}
-  }}>
+  };
+ function openContext(position:ContextPosition,kind:"workspace"|FeatureMenuKind,id?:string){setContext({position,kind,id,source:draft,scope:documentScope});}
+ const contextEvents=(kind:"workspace"|FeatureMenuKind,id?:string)=>({
+  onContextMenu:(e:MouseEvent<HTMLElement>)=>{e.preventDefault();e.stopPropagation();openContext(menuPosition(e),kind,id);},
+  onKeyDown:(e:KeyboardEvent<HTMLElement>)=>{if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){e.preventDefault();e.stopPropagation();openContext(keyboardMenuPosition(e.currentTarget),kind,id);}}
+ });
+ const contextValid=context&&context.source===draft&&context.scope===documentScope;
+ const contextActions=contextValid?(context.kind==="workspace"?commandContextActions(WORKSPACE_CONTEXT_COMMANDS,bindings):
+  featureContextActions(context.kind,bindings,context.id&&Object.prototype.hasOwnProperty.call(featureStates,context.id)?{
+   id:context.id,suppressed:(draft.suppressedIds??[]).includes(context.id),disabled:!!focus,
+   toggle:()=>{if(context.id&&!focus)toggleFeature(context.id);},
+   remove:()=>{if(context.id&&!focus&&window.confirm("Delete this feature from the draft?"))deleteFeature(context.id);}
+  }:undefined)):null;
+ return <main className="cadDoc">
+  {contextValid&&contextActions&&<CadContextMenu title={context.kind==="workspace"?"Workspace commands":"Feature commands"} position={context.position} actions={contextActions} onClose={()=>setContext(null)}/>}
+  <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
+  <CadPartCommandBar bindings={bindings}>
    <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
   </CadPartCommandBar>
   <div className="cadDocBody" data-left={leftOpen} data-right={rightOpen}>
    <aside aria-label="Feature tree" className="cadTree">
-    <h2 className="cadPanelHeading"><ListTree size={15}/>Features</h2><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><button className="cadFeatureRow" type="button" onClick={()=>focusFeature("cad-profile")}><SquarePen size={15}/>Sketch 1 · {draft.profile}</button><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-profile")}><Box size={15}/>{draft.profile==="sweep"?"Sweep 1 · "+(draft.sweep?.kind??"path"):draft.profile==="loft"?"Loft 1 · "+(draft.loft?.sections.length??0)+" sections":draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</button>{draft.holeDiameterMm>0&&<div className="cadTreeFeature"><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Centered hole · Ø {draft.holeDiameterMm} mm</button><small>{featureStates.center}</small> {featureToggle("center")}</div>}
-    {draft.profile==="rectangle"&&draft.corner&&draft.corner.kind!=="none"&&<button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-corners")}><Box size={14}/>{draft.corner.kind==="fillet"?"Corner fillet":"Corner chamfer"} · {draft.corner.sizeMm} mm</button>}
-    {(draft.holes??[]).map((h,i)=><div className="cadTreeFeature" key={h.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Hole {i+1} · Ø {h.diameterMm} mm</button><small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
-    {(draft.surfaceFeatures??[]).map((f,i)=><div className="cadTreeFeature" key={f.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-surface")}><Layers size={14}/>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</button><small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
-    {(draft.patterns??[]).map((p,i)=><div className="cadTreeFeature" key={p.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-patterns")}><Layers size={14}/>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances</button><small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
+    <h2 className="cadPanelHeading"><ListTree size={15}/>Features</h2><p>Origin · {draft.profile==="revolve"?"RZ plane":"XY plane"}</p><button className="cadFeatureRow" type="button" {...contextEvents("base")} onClick={()=>focusFeature("cad-profile")}><SquarePen size={15}/>Sketch 1 · {draft.profile}</button><button type="button" className="cadFeatureRow" {...contextEvents("base")} onClick={()=>focusFeature("cad-profile")}><Box size={15}/>{draft.profile==="sweep"?"Sweep 1 · "+(draft.sweep?.kind??"path"):draft.profile==="loft"?"Loft 1 · "+(draft.loft?.sections.length??0)+" sections":draft.profile==="revolve"?"Revolve 1 · 360°":"Extrude 1 · "+draft.depthMm+" mm"}</button>{draft.holeDiameterMm>0&&<div className="cadTreeFeature"><button type="button" className="cadFeatureRow" {...contextEvents("hole","center")} onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Centered hole · Ø {draft.holeDiameterMm} mm</button><small>{featureStates.center}</small> {featureToggle("center")}</div>}
+    {draft.profile==="rectangle"&&draft.corner&&draft.corner.kind!=="none"&&<button type="button" className="cadFeatureRow" {...contextEvents("corner")} onClick={()=>focusFeature("cad-corners")}><Box size={14}/>{draft.corner.kind==="fillet"?"Corner fillet":"Corner chamfer"} · {draft.corner.sizeMm} mm</button>}
+    {(draft.holes??[]).map((h,i)=><div className="cadTreeFeature" key={h.id}><button type="button" className="cadFeatureRow" {...contextEvents("hole",h.id)} onClick={()=>focusFeature("cad-holes")}><CircleDot size={14}/>Hole {i+1} · Ø {h.diameterMm} mm</button><small>{featureStates[h.id]}</small> {featureToggle(h.id)}</div>)}
+    {(draft.surfaceFeatures??[]).map((f,i)=><div className="cadTreeFeature" key={f.id}><button type="button" className="cadFeatureRow" {...contextEvents("surface",f.id)} onClick={()=>focusFeature("cad-surface")}><Layers size={14}/>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</button><small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
+    {(draft.patterns??[]).map((p,i)=><div className="cadTreeFeature" key={p.id}><button type="button" className="cadFeatureRow" {...contextEvents("pattern",p.id)} onClick={()=>focusFeature("cad-patterns")}><Layers size={14}/>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances</button><small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
     <CadReferenceInspector key={documentScope} scope={String(documentScope)} history={history} index={index} draft={draft} dirty={dirty}/>
     <CadFeatureGraph key={JSON.stringify([documentScope,index,current])} part={current} dirty={dirty} onDraft={next=>{verifiedCadExport(next);closeFocus();setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Feature prefix loaded as draft. Regenerate to commit or discard to restore the full revision.");}}/>
     {process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION==="1"&&<CadPrecisionLab key={JSON.stringify([documentScope,index,current,dirty,meshResult?.part===current])} part={current} disabled={dirty||meshResult?.part!==current}/> }
     <details className="cadEvidence"><summary>Revision & engineering studies</summary><CadRevisionComparison history={history} index={index} onLoadDraft={(next,source)=>{if(source!==current){setError("The committed revision changed. Re-run the design experiment.");return;}if(dirty&&!window.confirm("Replace the existing uncommitted draft with this screened variant?"))return;closeFocus();setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Screened variant loaded into draft. Review functional dimensions and regenerate to commit.");}}/></details>
    </aside>
-   <section aria-label="CAD graphics viewport" className="cadCanvas">
+   <section aria-label="CAD graphics viewport" className="cadCanvas" onContextMenu={e=>{if(sketchOpen||!(e.target instanceof HTMLCanvasElement))return;e.preventDefault();openContext(menuPosition(e),"workspace");}}>
+    <div className="cadSelectionBar"><button type="button" aria-haspopup="menu" onClick={e=>openContext(keyboardMenuPosition(e.currentTarget),"workspace")}>Workspace actions</button></div>
     {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<><section aria-label="Interactive XY sketch modes" className="cadSelectionBar"><button type="button" aria-pressed={!entityMode} onClick={()=>setEntityMode(false)}>Profile sketch</button><button type="button" aria-pressed={entityMode} onClick={()=>setEntityMode(true)}>Entity sketch</button></section>{entityMode?<CadEntitySketchEditor sketch={entitySketch} onSketch={setEntitySketch} constraints={sketchConstraints} onConstraints={setSketchConstraints} onApply={patch=>{setDraft(p=>({...p,...patch,corner:undefined}));setPreviewDraft(true);setNotice("Entity sketch profile loaded. Review and regenerate to commit.");}}/>:<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>}</>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}

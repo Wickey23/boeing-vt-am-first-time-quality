@@ -184,3 +184,30 @@ test("viewport dimension handle keyboard edit creates a draft",async({page})=>{
  await expect(page.getByRole("region",{name:"Feature properties"}).getByLabel("Width (mm)",{exact:true})).toHaveValue("41");
  await expect(page.getByRole("navigation",{name:"Part Studio commands"}).getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
 });
+
+test("workspace context commands reuse guarded toolbar actions",async({page})=>{
+ await page.goto("/cad");
+ await page.getByRole("button",{name:"Workspace actions"}).click();
+ const menu=page.getByRole("menu",{name:"Workspace commands"});
+ await expect(menu.getByRole("menuitem",{name:"Undo",exact:true})).toBeDisabled();
+ await menu.getByRole("menuitem",{name:"Hole",exact:true}).click();
+ await expect(page.getByRole("region",{name:"Feature properties"}).getByLabel("Centered hole diameter (mm)",{exact:true})).toBeVisible();
+ await expect(menu).toHaveCount(0);
+});
+test("feature context menu suppresses a committed hole only in the draft",async({page})=>{
+ await page.goto("/cad");
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ const props=page.getByRole("region",{name:"Feature properties"});
+ await toolbar.getByRole("button",{name:"Hole",exact:true}).click();
+ await props.getByLabel("Centered hole diameter (mm)",{exact:true}).fill("4");
+ await props.getByRole("button",{name:"Apply feature",exact:true}).click();
+ const feature=page.getByRole("complementary",{name:"Feature tree"}).getByRole("button",{name:"Centered hole · Ø 4 mm",exact:true});
+ await feature.click({button:"right"});
+ const menu=page.getByRole("menu",{name:"Feature commands"});
+ await menu.getByRole("menuitem",{name:"Suppress feature"}).click();
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
+ await expect(page.getByText("Revision 2 of 2",{exact:true})).toBeVisible();
+ await feature.press("Shift+F10");
+ await expect(menu.getByRole("menuitem",{name:"Restore feature"})).toBeVisible();
+ await page.keyboard.press("Escape");await expect(menu).toHaveCount(0);
+});
