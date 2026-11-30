@@ -65,6 +65,8 @@ export default function ChatAppShell({children,title="ORIENTAI"}:{children:React
    <nav className="oaNavigation" aria-label="Primary navigation">
     {nav("/","Study manager",LayoutDashboard)}
     {nav("/copilot/workbench","Current study",Box)}
+    {!professional&&nav("/cad","Part Studio",Box)}
+    {!professional&&nav("/cad/assembly","Assembly Studio",Layers)}
     
     {nav("/report","Engineering reports",FileText)}
    </nav>

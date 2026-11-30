@@ -6,7 +6,7 @@ export const TOURS:Record<TourWorkspace,readonly TourStep[]>={
  home:[
   {id:"start",title:"Choose how to begin",body:"Start a guided part review by importing an STL, or use a synthetic benchmark to explore the research workflow without proprietary data.",target:'[aria-label="Start a guided part review"]'},
   {id:"benchmark",title:"Try a research benchmark",body:"The benchmark parts exercise geometric screening. They are synthetic examples, not validated production parts.",target:'[aria-label="Synthetic research benchmark parts"]'},
-  {id:"workbench",title:"Open the engineering sandbox",body:"Open the engineering workbench to inspect geometry, context, manufacturing concerns and reports. Part Studio is available there for native CAD creation.",target:'.oaOpenSandbox'}
+  {id:"workbench",title:"Open the engineering sandbox",body:"Open the engineering workbench to inspect geometry, context, manufacturing concerns and reports. Part Studio is available there for native CAD creation.",target:'[aria-label="Choose workspace"]'}
  ],
  part:[
   {id:"toolbar",title:"Find modeling commands",body:"Use the command ribbon or its search field. Sketch, extrude, revolve, loft, sweep, holes, bosses, pockets, corners and patterns are supported within the documented geometry limits.",target:'[aria-label="Part Studio commands"]'},
