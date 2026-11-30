@@ -9,7 +9,7 @@ export default function CadSketchEditTools({sketch,selected,constraints,onSketch
  const number=(s:string)=>{if(!s.trim()||!Number.isFinite(Number(s)))throw Error("Enter a finite number.");return Number(s);};
  const needsLine=mode==="split"||mode==="trim"||mode==="extend";
  const needsBoundary=mode==="trim"||mode==="extend"||mode==="mirror";
- const disabled=!entity||needsLine&&entity.kind!=="line"||needsBoundary&&(!boundary||boundary===selected)||mode==="offset"&&entity.kind==="point";
+ const disabled=!entity||needsLine&&entity.kind!=="line"||needsBoundary&&(!boundary||boundary===selected)||mode==="offset"&&!["line","circle","arc"].includes(entity.kind);
  return <details className="cadEvidence"><summary>Sketch editing tools</summary>
  <div className="cadSelectionBar">
  <label>Edit operation<select value={mode} onChange={e=>{setMode(e.target.value);setStatus("");}}>{["move","split","trim","extend","offset","mirror"].map(m=><option key={m} value={m}>{m}</option>)}</select></label>

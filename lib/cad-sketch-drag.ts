@@ -2,11 +2,13 @@ import {validateSketch,type SketchDocument,type SketchEntity,type SketchPoint2} 
 import {constraintsSatisfied,type Constraint} from "./cad-sketch-constraints";
 import {pickSketchEntity} from "./cad-sketch-edit";
 import {snapSketchPoint} from "./cad-sketch";
-export type DragTarget={id:string;kind:"entity"|"a"|"b"|"center"|"point"|"radius"};
+export type DragTarget={id:string;kind:"entity"|"a"|"b"|"center"|"point"|"radius"|"c1"|"c2"};
 const distance=(a:SketchPoint2,b:SketchPoint2)=>Math.hypot(a.x-b.x,a.y-b.y);
 const same=(a:SketchPoint2,b:SketchPoint2)=>a.x===b.x&&a.y===b.y;
 export function sketchHandles(e:SketchEntity):{kind:DragTarget["kind"];point:SketchPoint2}[]{
  if(e.kind==="line")return [{kind:"a",point:e.a},{kind:"b",point:e.b}];
+ if(e.kind==="spline")return [{kind:"a",point:e.a},{kind:"b",point:e.b},{kind:"c1",point:e.c1},{kind:"c2",point:e.c2}];
+ if(e.kind==="ellipse")return [{kind:"center",point:e.center}];
  if(e.kind==="point")return [{kind:"point",point:e.point}];
  return [{kind:"center",point:e.center}, {kind:"radius",point:{x:e.center.x+e.radius*Math.cos((e.kind==="arc"?e.startDeg:0)*Math.PI/180),y:e.center.y+e.radius*Math.sin((e.kind==="arc"?e.startDeg:0)*Math.PI/180)}}];
 }
@@ -32,6 +34,8 @@ export function sketchDragPreview(source:SketchDocument,target:DragTarget,delta:
   }
   if(item.id!==target.id)return item;
   if(item.kind==="point")return {...item,point:shift(item.point)};
+  if(item.kind==="spline"){if(target.kind==="entity")return {...item,a:shift(item.a),b:shift(item.b),c1:shift(item.c1),c2:shift(item.c2)};if(target.kind==="a"||target.kind==="b"||target.kind==="c1"||target.kind==="c2")return {...item,[target.kind]:shift(item[target.kind])};throw Error("Invalid spline handle.");}
+  if(item.kind==="ellipse")return {...item,center:shift(item.center)};
   if(target.kind==="radius"){
    const h=sketchHandles(item).find(h=>h.kind==="radius")!;
    return {...item,radius:distance(item.center,shift(h.point))};

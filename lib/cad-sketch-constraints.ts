@@ -26,9 +26,9 @@ export function solveSketchConstraints(source:SketchDocument,constraints:readonl
   const curve=(id:string):Curve=>{const e=entity(id);if(e.kind!=="arc"&&e.kind!=="circle")throw Error("Constraint requires a circle or arc.");return e;};
   const point=(ref:PointRef):SketchPoint2=>{
    const e=entity(ref.id);
-   if(e.kind==="line"&&(ref.slot==="a"||ref.slot==="b"))return e[ref.slot];
+   if((e.kind==="line"||e.kind==="spline")&&(ref.slot==="a"||ref.slot==="b"))return e[ref.slot];
    if(e.kind==="point"&&ref.slot==="point")return e.point;
-   if((e.kind==="circle"||e.kind==="arc")&&ref.slot==="center")return e.center;
+   if((e.kind==="circle"||e.kind==="arc"||e.kind==="ellipse")&&ref.slot==="center")return e.center;
    throw Error("Constraint references an invalid point.");
   };
   const direction=(l:Line)=>{const length=mag(l.a,l.b);if(length<1e-12)throw Error("Solver encountered a degenerate line.");return {x:(l.b.x-l.a.x)/length,y:(l.b.y-l.a.y)/length,length};};

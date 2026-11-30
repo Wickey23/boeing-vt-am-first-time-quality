@@ -11,9 +11,9 @@ export default function CadSketchConstraints({sketch,constraints,onConstraints,o
  const options=sketch.entities.filter(e=>pointMode?true:curveMode?e.kind==="circle"||e.kind==="arc":e.kind==="line");
  const secondOptions=kind==="tangent"?sketch.entities.filter(e=>e.kind==="circle"):options;
  const dimensional=["length","radius","angle","distance"].includes(kind);
- function slots(id:string):PointRef["slot"][]{const e=sketch.entities.find(e=>e.id===id);return e?.kind==="line"?["a","b"]:e?.kind==="point"?["point"]:e?["center"]:[];}
+ function slots(id:string):PointRef["slot"][]{const e=sketch.entities.find(e=>e.id===id);return e?.kind==="line"||e?.kind==="spline"?["a","b"]:e?.kind==="point"?["point"]:e?["center"]:[];}
  function ref(id:string,slot:PointRef["slot"]):PointRef{const choices=slots(id);return {id,slot:choices.includes(slot)?slot:choices[0]??"a"};}
- function pointValue(p:PointRef):SketchPoint2{const e=sketch.entities.find(e=>e.id===p.id);if(!e)throw Error("Select a point.");if(e.kind==="line")return p.slot==="b"?e.b:e.a;if(e.kind==="point")return e.point;return e.center;}
+ function pointValue(p:PointRef):SketchPoint2{const e=sketch.entities.find(e=>e.id===p.id);if(!e)throw Error("Select a point.");if(e.kind==="line"||e.kind==="spline")return p.slot==="b"?e.b:e.a;if(e.kind==="point")return e.point;return e.center;}
  function add(){
   if(!options.some(e=>e.id===a)||(pair&&!secondOptions.some(e=>e.id===b)))return;
   const id=crypto.randomUUID();let c:Constraint;

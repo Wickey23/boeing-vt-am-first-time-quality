@@ -1,4 +1,4 @@
-import {validateSketch,type SketchDocument,type SketchEntity,type SketchPoint2} from "./cad-sketch-entities";
+import {evaluateSketchCurve,validateSketch,type SketchDocument,type SketchEntity,type SketchPoint2} from "./cad-sketch-entities";
 import type {Constraint} from "./cad-sketch-constraints";
 type Line=Extract<SketchEntity,{kind:"line"}>;
 const EPS=1e-9;
@@ -28,6 +28,7 @@ export function requireUnconstrained(ids:readonly string[],constraints:readonly 
 export function sketchEntityDistance(e:SketchEntity,p:SketchPoint2):number{
  if(e.kind==="point")return dist(e.point,p);
  if(e.kind==="line"){const v=sub(e.b,e.a),t=Math.max(0,Math.min(1,dot(sub(p,e.a),v)/dot(v,v)));return dist(p,add(e.a,mul(v,t)));}
+ if(e.kind==="ellipse"||e.kind==="spline"){let best=Infinity,a=evaluateSketchCurve(e,0);for(let i=1;i<=128;i++){const b=evaluateSketchCurve(e,i/128),v=sub(b,a),len=dot(v,v),t=len?Math.max(0,Math.min(1,dot(sub(p,a),v)/len)):0;best=Math.min(best,dist(p,add(a,mul(v,t))));a=b;}return best;}
  const radial=Math.abs(dist(e.center,p)-e.radius);
  if(e.kind==="circle")return radial;
  return norm(angle(sub(p,e.center))-e.startDeg)<=e.sweepDeg+EPS?radial:Math.min(dist(p,polar(e.center,e.radius,e.startDeg)),dist(p,polar(e.center,e.radius,e.startDeg+e.sweepDeg)));
@@ -42,7 +43,7 @@ function replace(s:SketchDocument,id:string,replacements:SketchEntity[]){return 
 export function moveSketchEntity(s:SketchDocument,id:string,delta:SketchPoint2,constraints:readonly Constraint[]=[]){
  requireUnconstrained([id],constraints);const e=get(s,id);
  if(![delta.x,delta.y].every(Number.isFinite))throw Error("Invalid move distance.");
- const moved=e.kind==="line"?{...e,a:add(e.a,delta),b:add(e.b,delta)}:e.kind==="point"?{...e,point:add(e.point,delta)}:{...e,center:add(e.center,delta)};
+ const moved=e.kind==="spline"?{...e,a:add(e.a,delta),b:add(e.b,delta),c1:add(e.c1,delta),c2:add(e.c2,delta)}:e.kind==="line"?{...e,a:add(e.a,delta),b:add(e.b,delta)}:e.kind==="point"?{...e,point:add(e.point,delta)}:{...e,center:add(e.center,delta)};
  return replace(s,id,[moved]);
 }
 export function splitSketchLine(s:SketchDocument,id:string,p:SketchPoint2,newId:string,constraints:readonly Constraint[]=[]){
@@ -67,7 +68,7 @@ export function offsetSketchEntity(s:SketchDocument,id:string,offset:number,newI
  const e=get(s,id);let copy:SketchEntity;
  if(e.kind==="line"){const v=sub(e.b,e.a),n=Math.hypot(v.x,v.y),delta={x:-v.y*offset/n,y:v.x*offset/n};copy={...e,id:newId,a:add(e.a,delta),b:add(e.b,delta)};}
  else if(e.kind==="circle"||e.kind==="arc")copy={...e,id:newId,radius:e.radius+offset};
- else throw Error("Points do not support offset.");
+ else throw Error("Offset currently supports lines, circles and circular arcs.");
  return validateSketch({...s,entities:[...s.entities,copy]});
 }
 export function mirrorSketchEntity(s:SketchDocument,id:string,axisId:string,newId:string){
@@ -78,6 +79,8 @@ export function mirrorSketchEntity(s:SketchDocument,id:string,axisId:string,newI
  if(e.kind==="line")copy={...e,id:newId,a:reflect(e.a),b:reflect(e.b)};
  else if(e.kind==="point")copy={...e,id:newId,point:reflect(e.point)};
  else if(e.kind==="circle")copy={...e,id:newId,center:reflect(e.center)};
+ else if(e.kind==="spline")copy={...e,id:newId,a:reflect(e.a),b:reflect(e.b),c1:reflect(e.c1),c2:reflect(e.c2)};
+ else if(e.kind==="ellipse"){const center=reflect(e.center),majorPoint=reflect(evaluateSketchCurve(e,0));copy={...e,id:newId,center,rotationDeg:angle(sub(majorPoint,center))};}
  else{const center=reflect(e.center),end=reflect(polar(e.center,e.radius,e.startDeg+e.sweepDeg));copy={...e,id:newId,center,startDeg:norm(angle(sub(end,center)))};}
  return validateSketch({...s,entities:[...s.entities,copy]});
 }

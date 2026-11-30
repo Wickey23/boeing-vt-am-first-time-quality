@@ -5,7 +5,7 @@ import CadSketchConstraints from "./CadSketchConstraints";
 import CadSketchEditTools from "./CadSketchEditTools";
 import {pickSketchEntity,requireUnconstrained} from "@/lib/cad-sketch-edit";
 import {constraintsSatisfied,type Constraint} from "@/lib/cad-sketch-constraints";
-import {addSketchEntities,arcEndpoints,createSketchEntities,deleteSketchEntity,EMPTY_SKETCH,sketchToProfile,updateSketchEntity,type EntityTool,type SketchDocument,type SketchEntity,type SketchPoint2} from "@/lib/cad-sketch-entities";
+import {addSketchEntities,arcEndpoints,approximateSketchEllipse,sketchToolPointCount,createSketchEntities,deleteSketchEntity,EMPTY_SKETCH,sketchToProfile,updateSketchEntity,type EntityTool,type SketchDocument,type SketchEntity,type SketchPoint2} from "@/lib/cad-sketch-entities";
 import {snapSketchPoint} from "@/lib/cad-sketch";
 import type {CadPart} from "@/lib/native-cad-part";
 
@@ -16,7 +16,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
  const scale=280/span,xy=(p:SketchPoint2)=>({x:150+p.x*scale,y:150-p.y*scale});
  const current=sketch.entities.find(e=>e.id===selected);
  const handle=(fn:()=>void)=>{try{fn();setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid sketch.");}};
- const instruction=tool==="drag"?"Select an entity, then drag its body or visible endpoint, center or radius handle":tool==="select"?"Click geometry to select":tool==="point"?"Click point":tool==="arc"?"Click center, start, then end direction (counterclockwise)":"Click "+(tool==="circle"?"center and radius point":tool==="rectangle"?"two opposite corners":"two endpoints");
+ const instruction=tool==="drag"?"Select an entity, then drag its body or visible endpoint, center or radius handle":tool==="select"?"Click geometry to select":tool==="ellipse"?"Click center, major-axis endpoint, then minor-axis distance":tool==="spline"?"Click start, first control, second control, then end":tool==="three-point arc"?"Click start, point on arc, then end":tool==="point"?"Click point":tool==="arc"?"Click center, start, then end direction (counterclockwise)":"Click "+(tool==="circle"?"center and radius point":tool==="rectangle"?"two opposite corners":"two endpoints");
  let profileError="",voids=0;try{voids=sketchToProfile(sketch).holes?.length??0;}catch(e){profileError=e instanceof Error?e.message:"Invalid profile.";}
  function pointFromEvent(e:PointerEvent<SVGSVGElement>){const matrix=e.currentTarget.getScreenCTM();if(!matrix)return null;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());return {point:{x:(p.x-150)/scale,y:(150-p.y)/scale},tolerance:7/Math.max(Math.hypot(matrix.a,matrix.b)*scale,.001)};}
  function cancelDrag(){gesture.current=null;setDragPreview(null);setDragStatus("Drag cancelled; original geometry retained.");}
@@ -37,7 +37,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
  const activeEntity=renderedSketch.entities.find(e=>e.id===selected);
  function change(e:SketchEntity){handle(()=>{requireUnconstrained([e.id],constraints);onSketch(updateSketchEntity(sketch,e.id,e));});}
  return <div className="cadEntitySketch">
-  <div className="cadSelectionBar"><strong>Entity sketch · XY</strong>{(["select","drag","line","rectangle","circle","arc","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{if(gesture.current)cancelDrag();setTool(t);setPending([]);setError("");setDragStatus("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
+  <div className="cadSelectionBar"><strong>Entity sketch · XY</strong>{(["select","drag","line","rectangle","circle","arc","three-point arc","ellipse","spline","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{if(gesture.current)cancelDrag();setTool(t);setPending([]);setError("");setDragStatus("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
    <label><input type="checkbox" checked={construction} onChange={e=>{setConstruction(e.target.checked);setPending([]);}}/>Construction</label>
    <label>Grid (mm)<select value={grid} onChange={e=>{setGrid(Number(e.target.value));setPending([]);}}>{[.1,.5,1,5,10].map(n=><option key={n}>{n}</option>)}</select></label>
    <label>View width (mm)<select value={span} onChange={e=>{setSpan(Number(e.target.value));setPending([]);}}>{[25,50,100,200,500,1000,2000].map(n=><option key={n}>{n}</option>)}</select></label>
@@ -50,7 +50,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
    if(tool==="select"){const q={x:(p.x-150)/scale,y:(150-p.y)/scale};const unit=Math.hypot(matrix.a,matrix.b);setSelected(pickSketchEntity(sketch,q,7/Math.max(unit*scale,.001))??"");return;}
    if(tool==="drag"){const q=pointFromEvent(e);if(!q)return;const target=pickSketchDragTarget(sketch,q.point,q.tolerance,selected);setSelected(target?.id??"");setDragStatus("");if(!target)return;e.preventDefault();e.currentTarget.focus();e.currentTarget.setPointerCapture(e.pointerId);gesture.current={pointer:e.pointerId,source:sketch,constraints,target,start:q.point,clientX:e.clientX,clientY:e.clientY,grid,moved:false};return;}
    const next=[...pending,snapSketchPoint({x:(p.x-150)/scale,y:(150-p.y)/scale},grid)];
-   const needed=tool==="point"?1:tool==="arc"?3:2;
+   const needed=sketchToolPointCount(tool);
    if(next.length<needed){setPending(next);return;}
    setPending([]);handle(()=>{const entities=createSketchEntities(tool,next,construction,()=>crypto.randomUUID());onSketch(addSketchEntities(sketch,entities));setSelected(entities[0].id);});
   }}>
@@ -61,6 +61,8 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
     if(e.kind==="line"){const a=xy(e.a),b=xy(e.b);return <line key={e.id} {...props} x1={a.x} y1={a.y} x2={b.x} y2={b.y}/>;}
     if(e.kind==="point"){const p=xy(e.point);return <circle key={e.id} {...props} cx={p.x} cy={p.y} r={2.5}/>;}
     if(e.kind==="circle"){const p=xy(e.center);return <circle key={e.id} {...props} cx={p.x} cy={p.y} r={e.radius*scale}/>;}
+    if(e.kind==="ellipse"){const p=xy(e.center);return <ellipse key={e.id} {...props} cx={p.x} cy={p.y} rx={e.major*scale} ry={e.minor*scale} transform={"rotate("+(-e.rotationDeg)+" "+p.x+" "+p.y+")"}/>;}
+    if(e.kind==="spline"){const a=xy(e.a),b=xy(e.b),c1=xy(e.c1),c2=xy(e.c2);return <path key={e.id} {...props} d={"M"+a.x+" "+a.y+" C"+c1.x+" "+c1.y+" "+c2.x+" "+c2.y+" "+b.x+" "+b.y}/>;}
     const ends=arcEndpoints(e),a=xy(ends.a),b=xy(ends.b),radius=e.radius*scale;
     return <path key={e.id} {...props} d={"M"+a.x+" "+a.y+" A"+radius+" "+radius+" 0 "+(e.sweepDeg>180?1:0)+" 0 "+b.x+" "+b.y}/>;
    })}
@@ -76,13 +78,15 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
    <button type="button" disabled={!sketch.entities.length||constraints.length>0} title={constraints.length?"Remove constraints before clearing the sketch":undefined} onClick={()=>{if(window.confirm("Clear all entity sketch geometry?")){onSketch({...EMPTY_SKETCH,entities:[]});setSelected("");setPending([]);}}}>Clear sketch</button>
   </div>
   {current&&<div className="cadSelectionBar">
-   {((current.kind==="line"?["a","b"]:current.kind==="point"?["point"]:["center"]) as ("a"|"b"|"point"|"center")[]).map(k=>{
+   {((current.kind==="line"?["a","b"]:current.kind==="spline"?["a","c1","c2","b"]:current.kind==="point"?["point"]:["center"]) as ("a"|"b"|"c1"|"c2"|"point"|"center")[]).map(k=>{
     const p=(current as unknown as Record<string,SketchPoint2>)[k];
     return (["x","y"] as const).map(axis=><label key={k+axis}>{k} {axis} (mm)<input type="number" step="any" style={{width:70}} value={p[axis]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:{...p,[axis]:Number(e.target.value)}});}}/></label>);
    })}
+   {current.kind==="ellipse"&&(["major","minor","rotationDeg"] as const).map(k=><label key={k}>{k==="major"?"Major radius (mm)":k==="minor"?"Minor radius (mm)":"Ellipse rotation (°)"}<input type="number" step="any" value={current[k]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:Number(e.target.value)});}}/></label>)}
    {(current.kind==="circle"||current.kind==="arc")&&<label>Radius (mm)<input type="number" step="any" min=".05" value={current.radius} onChange={e=>{if(e.target.value!=="")change({...current,radius:Number(e.target.value)});}}/></label>}
    {current.kind==="arc"&&(["startDeg","sweepDeg"] as const).map(k=><label key={k}>{k==="startDeg"?"Start angle (°)":"Sweep (°)"}<input type="number" step="any" value={current[k]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:Number(e.target.value)});}}/></label>)}
   </div>}
+  {current?.kind==="ellipse"&&<div className="cadSelectionBar"><button type="button" onClick={()=>handle(()=>{requireUnconstrained([current.id],constraints);if(!window.confirm("Replace this ellipse with 48 straight segments? The result is an inscribed polygon, not an exact elliptical CAD curve."))return;onSketch(approximateSketchEllipse(sketch,current.id,48,()=>crypto.randomUUID()));setSelected("");})}>Approximate ellipse as 48 lines</button><small>Explicit polygon conversion for legacy extrusion; exact curve is replaced in the sketch.</small></div>}
   <CadSketchEditTools sketch={sketch} selected={selected} constraints={constraints} onSketch={onSketch}/>
   <CadSketchConstraints sketch={sketch} constraints={constraints} onConstraints={onConstraints} onSolve={onSketch}/>
   <p role="status">{sketch.entities.length} entities · {profileError||("One valid solid profile"+(voids?" · "+voids+" internal circular cutout(s)":""))}</p>
