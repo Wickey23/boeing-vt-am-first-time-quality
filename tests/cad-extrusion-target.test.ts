@@ -22,3 +22,28 @@ test("target end face, finite footprint and plane orientation are checked",()=>{
  assert.throws(()=>regenerateStudioBody(tilted,"a","Source",8,{kind:"forward"},end),/parallel/);
  assert.throws(()=>regenerateStudioBody(d,"b","Target",8,{kind:"forward"},{targetId:"a",face:"end",offsetMm:0}),/cycle/);
 });
+
+test("up-to-next and through-all resolve near and far end faces with explicit target scope",()=>{
+ let d=setup();d=regenerateStudioBody(d,"a","Source",8,{kind:"forward"},{targetId:"b",face:"end",offsetMm:0,mode:"up-to-next"});
+ assert.equal(d.bodies[0].part.depthMm,20);assert.equal(d.bodies[0].faceTermination?.mode,"up-to-next");
+ d=regenerateStudioBody(d,"a","Source",20,{kind:"forward"},{targetId:"b",face:"start",offsetMm:.1,mode:"through-all"});
+ assert.equal(d.bodies[0].part.depthMm,28.1);
+ d=readMultiStudio(JSON.parse(JSON.stringify(d)));d=regenerateStudioBody(d,"b","Target",12);
+ assert.equal(linkedBodyStatus(d,d.bodies[0]),"stale");d=regenerateStudioBody(d,"a","Source",28.1);
+ assert.equal(d.bodies[0].part.depthMm,32.1);assert.equal(d.bodies[0].faceTermination?.mode,"through-all");
+ assert.equal(verifyStudioBody(d,"a").verification.pass,true);
+});
+test("reverse target normal resolves near/far geometrically rather than by cap label",()=>{
+ let d=setup();d=setIndependentBodyReference(d,"b",{kind:"custom",originMm:[0,0,28],rotationDeg:[180,0,0]});
+ d=regenerateStudioBody(d,"a","Source",8,{kind:"forward"},{targetId:"b",face:"start",offsetMm:0,mode:"up-to-next"});
+ assert.ok(Math.abs(d.bodies[0].part.depthMm-20)<1e-8);
+ d=regenerateStudioBody(d,"a","Source",20,{kind:"forward"},{targetId:"b",face:"end",offsetMm:.2,mode:"through-all"});
+ assert.ok(Math.abs(d.bodies[0].part.depthMm-28.2)<1e-8);
+});
+test("target modes reject unsafe clearance and targets straddling the sketch",()=>{
+ const d=setup(),end={targetId:"b",face:"start" as const,mode:"through-all" as const,offsetMm:0};
+ assert.throws(()=>regenerateStudioBody(d,"a","Source",8,{kind:"forward"},end),/positive clearance/);
+ assert.throws(()=>regenerateStudioBody(d,"a","Source",8,{kind:"forward"},{...end,mode:"up-to-next",offsetMm:1}),/without an offset/);
+ const straddle=setIndependentBodyReference(d,"b",principalReference("XY",[0,0,-4]));
+ assert.throws(()=>regenerateStudioBody(straddle,"a","Source",8,{kind:"forward"},{...end,offsetMm:.1}),/ahead of the sketch/);
+});
