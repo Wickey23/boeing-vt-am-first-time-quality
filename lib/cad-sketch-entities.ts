@@ -1,5 +1,5 @@
 import {validatePolygon,type CadVertex} from "./cad-polygon";
-import type {CadPart} from "./native-cad-part";
+import {DEFAULT_CAD_PART,validateCadPart,type CadPart} from "./native-cad-part";
 
 export type SketchPoint2={x:number;y:number};
 type EntityBase={id:string;construction:boolean};
@@ -58,8 +58,8 @@ export function createSketchEntities(tool:EntityTool,points:SketchPoint2[],const
  return validateSketch({...EMPTY_SKETCH,entities}).entities;
 }
 export function arcEndpoints(e:Extract<SketchEntity,{kind:"arc"}>){return {a:polar(e.center,e.radius,e.startDeg),b:polar(e.center,e.radius,e.startDeg+e.sweepDeg)};}
-/** Conservative bridge: exactly one simple line loop or origin-centered circle; no silent approximations. */
-export function sketchToProfile(s:SketchDocument):Partial<CadPart>{
+/** Existing simple loop conversion, also used by the nested-region bridge. */
+function simpleSketchProfile(s:SketchDocument):Partial<CadPart>{
  const entities=validateSketch(s).entities.filter(e=>!e.construction&&e.kind!=="point");
  if(entities.length===1&&entities[0].kind==="circle"){
   const c=entities[0];
@@ -85,4 +85,39 @@ export function sketchToProfile(s:SketchDocument):Partial<CadPart>{
  }while(at!==first&&visited.size<=lines.length);
  if(at!==first||visited.size!==lines.length)throw Error("Multiple disconnected profiles are not supported by the current solid engine.");
  return {profile:"polygon",vertices:validatePolygon(points)};
+}
+
+/** One outer line loop or centered circle with disjoint internal circular cutouts.
+ * Circles are classified as voids, never silently discarded or tessellated into polygons. */
+export function sketchToProfile(source:SketchDocument):Partial<CadPart>{
+ const s=validateSketch(source),entities=s.entities.filter(e=>!e.construction&&e.kind!=="point");
+ if(entities.some(e=>e.kind==="arc"))throw Error("Arcs cannot yet bound a solid profile. Use a closed line loop or circle.");
+ const circles=entities.filter((e):e is Extract<SketchEntity,{kind:"circle"}>=>e.kind==="circle");
+ const lines=entities.filter(e=>e.kind==="line");
+ if(!circles.length||entities.length===1)return simpleSketchProfile(s);
+ let outer:Partial<CadPart>,inner=circles;
+ if(lines.length){
+  outer=simpleSketchProfile({...s,entities:lines});
+ }else{
+  const candidates=circles.filter(c=>distance(c.center,{x:0,y:0})<=1e-7).sort((a,b)=>b.radius-a.radius);
+  if(!candidates.length)throw Error("Multiple circular regions require an origin-centered outer circle.");
+  const boundary=candidates[0];
+  outer=simpleSketchProfile({...s,entities:[boundary]});inner=circles.filter(c=>c.id!==boundary.id);
+ }
+ if(inner.length>32)throw Error("At most 32 circular internal regions are supported.");
+ const holes=inner.map(c=>{
+  const id="sketch-"+c.id;
+  if(id.length>80)throw Error("Circular sketch entity ID exceeds the solid feature limit.");
+  return {id,xMm:c.center.x,yMm:c.center.y,diameterMm:c.radius*2};
+ });
+ const patch={...outer,holeDiameterMm:0,holes};
+ // Applies the actual solid's containment, clearance and overlap rules.
+ validateCadPart({...DEFAULT_CAD_PART,...patch});
+ return patch;
+}
+/** A sketch-derived base is a replacement, not an implicit merge with old features. */
+export function sketchExtrusionDraft(part:CadPart,patch:Partial<CadPart>):CadPart{
+ return validateCadPart({...DEFAULT_CAD_PART,name:part.name,depthMm:part.depthMm,...patch,
+  corner:undefined,sweep:undefined,loft:undefined,holeDiameterMm:patch.holeDiameterMm??0,
+  holes:patch.holes??[],surfaceFeatures:[],patterns:[],suppressedIds:[]});
 }

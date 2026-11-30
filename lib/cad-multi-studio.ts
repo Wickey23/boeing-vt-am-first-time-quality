@@ -1,5 +1,5 @@
 import {DEFAULT_CAD_PART,validateCadPart,type CadPart} from "./native-cad-part";
-import {validateSketch,sketchToProfile,EMPTY_SKETCH,type SketchDocument} from "./cad-sketch-entities";
+import {validateSketch,sketchToProfile,sketchExtrusionDraft,EMPTY_SKETCH,type SketchDocument} from "./cad-sketch-entities";
 import {constraintsSatisfied,MAX_CONSTRAINTS,type Constraint} from "./cad-sketch-constraints";
 import {verifiedCadExport} from "./cad-mesh-verification";
 export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[]};
@@ -64,7 +64,7 @@ export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm
  const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
  const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
  if(b.source&&!s)throw Error("Sketch missing.");
- const part=validateCadPart({...b.part,name,depthMm,...(s?{...profile(s),corner:undefined}:{})});verifiedCadExport(part);
+ const part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});verifiedCadExport(part);
  return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
 }
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{

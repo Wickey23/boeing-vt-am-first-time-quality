@@ -12,7 +12,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
  const current=sketch.entities.find(e=>e.id===selected);
  const handle=(fn:()=>void)=>{try{fn();setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid sketch.");}};
  const instruction=tool==="point"?"Click point":tool==="arc"?"Click center, start, then end direction (counterclockwise)":"Click "+(tool==="circle"?"center and radius point":tool==="rectangle"?"two opposite corners":"two endpoints");
- let profileError="";try{sketchToProfile(sketch);}catch(e){profileError=e instanceof Error?e.message:"Invalid profile.";}
+ let profileError="",voids=0;try{voids=sketchToProfile(sketch).holes?.length??0;}catch(e){profileError=e instanceof Error?e.message:"Invalid profile.";}
  function change(e:SketchEntity){handle(()=>onSketch(updateSketchEntity(sketch,e.id,e)));}
  return <div className="cadEntitySketch">
   <div className="cadSelectionBar"><strong>Entity sketch · XY</strong>{(["line","rectangle","circle","arc","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{setTool(t);setPending([]);setError("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
@@ -58,7 +58,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
    {current.kind==="arc"&&(["startDeg","sweepDeg"] as const).map(k=><label key={k}>{k==="startDeg"?"Start angle (°)":"Sweep (°)"}<input type="number" step="any" value={current[k]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:Number(e.target.value)});}}/></label>)}
   </div>}
   <CadSketchConstraints sketch={sketch} constraints={constraints} onConstraints={onConstraints} onSolve={onSketch}/>
-  <p role="status">{sketch.entities.length} entities · {profileError||"One valid solid profile"}</p>
+  <p role="status">{sketch.entities.length} entities · {profileError||("One valid solid profile"+(voids?" · "+voids+" internal circular cutout(s)":""))}</p>
   <button type="button" disabled={!!profileError} onClick={()=>handle(()=>{if(constraints.length&&!constraintsSatisfied(sketch,constraints))throw Error("Solve the current constraints before transferring the profile.");onApply(sketchToProfile(sketch));})}>{applyLabel}</button>
   <small>{persistenceNote}</small>
   {error&&<p role="alert">{error}</p>}
