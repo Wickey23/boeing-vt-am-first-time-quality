@@ -25,6 +25,7 @@ import {REVOLVE_EXAMPLE} from "@/lib/cad-revolve";
 import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
 import CadSelectionViewport from "./CadSelectionViewport";
 import CadReferenceInspector from "./CadReferenceInspector";
+import CadPrecisionLab from "./CadPrecisionLab";
 const KEY="orientai-native-part-v1";
 export default function NativePartStudio(){
  const a=useAnalysis(),router=useRouter();
@@ -159,6 +160,7 @@ export default function NativePartStudio(){
     {(draft.patterns??[]).map((p,i)=><div className="cadTreeFeature" key={p.id}><button type="button" className="cadFeatureRow" onClick={()=>focusFeature("cad-patterns")}><Layers size={14}/>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances</button><small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
     <CadReferenceInspector key={documentScope} scope={String(documentScope)} history={history} index={index} draft={draft} dirty={dirty}/>
+    {process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION==="1"&&<CadPrecisionLab key={JSON.stringify([documentScope,index,current,dirty,meshResult?.part===current])} part={current} disabled={dirty||meshResult?.part!==current}/> }
     <details className="cadEvidence"><summary>Revision & engineering studies</summary><CadRevisionComparison history={history} index={index} onLoadDraft={(next,source)=>{if(source!==current){setError("The committed revision changed. Re-run the design experiment.");return;}if(dirty&&!window.confirm("Replace the existing uncommitted draft with this screened variant?"))return;closeFocus();setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Screened variant loaded into draft. Review functional dimensions and regenerate to commit.");}}/></details>
    </aside>
    <section aria-label="CAD graphics viewport" className="cadCanvas">

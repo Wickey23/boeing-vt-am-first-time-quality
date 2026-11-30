@@ -7,6 +7,10 @@ on:
       - 'lib/cad-precision-kernel.ts'
       - 'lib/cad-replicad-adapter.ts'
       - 'scripts/qualify-precision-kernel.mjs'
+      - 'scripts/*precision-browser*.mjs'
+      - 'lib/cad-precision-browser-evidence.ts'
+      - 'components/CadPrecisionLab.tsx'
+      - 'tests/browser/precision-browser.spec.ts'
       - '.github/workflows/precision-qualification.yml'
   push:
     branches: [main]
@@ -14,6 +18,10 @@ on:
       - 'lib/cad-precision-kernel.ts'
       - 'lib/cad-replicad-adapter.ts'
       - 'scripts/qualify-precision-kernel.mjs'
+      - 'scripts/*precision-browser*.mjs'
+      - 'lib/cad-precision-browser-evidence.ts'
+      - 'components/CadPrecisionLab.tsx'
+      - 'tests/browser/precision-browser.spec.ts'
       - '.github/workflows/precision-qualification.yml'
 permissions:
   contents: read
@@ -42,3 +50,21 @@ jobs:
           path: precision-qualification/
           if-no-files-found: warn
           retention-days: 14
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_EXPERIMENTAL_PRECISION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false --ignore-scripts replicad@1.2.1 replicad-opencascadejs@1.2.1
+      - run: node scripts/build-precision-browser.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- tests/browser/precision-browser.spec.ts
