@@ -11,14 +11,15 @@ export function readExtrusionEnd(value:unknown,depthMm:number):ExtrusionEnd{
  }
  return {kind:e.kind};
 }
-export function extrusionInterval(depthMm:number,value:ExtrusionEnd=FORWARD_EXTRUSION):[number,number]{
+export function extrusionInterval(depthMm:number,value:ExtrusionEnd=FORWARD_EXTRUSION,startOffsetMm=0):[number,number]{
  const e=readExtrusionEnd(value,depthMm);
  const start=e.kind==="forward"?0:e.kind==="reverse"?-depthMm:e.kind==="symmetric"?-depthMm/2:-e.negativeMm;
- return [start,start+depthMm];
+ if(!Number.isFinite(startOffsetMm)||Math.abs(startOffsetMm)>1000)throw Error("Start offset must be within ±1000 mm.");
+ return [start+startOffsetMm,start+startOffsetMm+depthMm];
 }
 /** Keep the sketch reference unchanged. Shift the positive-depth solid along
  * its local normal; all exports and precision operands use this same frame. */
-export function extrusionGeometryReference(reference:SketchReference|undefined,depthMm:number,end?:ExtrusionEnd):SketchReference{
- const frame=readSketchReference(reference??XY_REFERENCE),[start]=extrusionInterval(depthMm,end);
+export function extrusionGeometryReference(reference:SketchReference|undefined,depthMm:number,end?:ExtrusionEnd,startOffsetMm=0):SketchReference{
+ const frame=readSketchReference(reference??XY_REFERENCE),[start]=extrusionInterval(depthMm,end,startOffsetMm);
  return start===0?frame:readSketchReference({...frame,originMm:referencePoint(frame,[0,0,start])});
 }

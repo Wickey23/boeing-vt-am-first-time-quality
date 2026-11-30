@@ -15,7 +15,7 @@ export function readFaceTermination(value:unknown):FaceTermination{
 }
 export function targetGeometrySignature(b:StudioBody){
  const {name,...shape}=b.part;
- return JSON.stringify([shape,b.reference??XY_REFERENCE,b.extrusionEnd??{kind:"forward"},b.source??null,b.faceTermination??null]);
+ return JSON.stringify([shape,b.reference??XY_REFERENCE,b.extrusionEnd??{kind:"forward"},b.source??null,b.faceTermination??null,...(b.extrusionOptions?[b.extrusionOptions]:[])]);
 }
 const dot=(a:Axis3,b:Axis3)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const sub=(a:Axis3,b:Axis3)=>a.map((v,i)=>v-b[i]) as Axis3;
@@ -28,8 +28,8 @@ function cleanPrism(p:CadPart){
  * Never terminate merely against an infinite plane or an AABB. */
 export function resolveFaceDepth(part:CadPart,reference:SketchReference|undefined,target:StudioBody,request:FaceTermination){
  const spec=readFaceTermination(request),source=reference??XY_REFERENCE;
- if(!cleanPrism(part)||!cleanPrism(target.part))throw Error("Up-to-face currently requires plain rectangular or circular prisms.");
- const dest=extrusionGeometryReference(target.reference,target.part.depthMm,target.extrusionEnd);
+ if(target.extrusionOptions?.draftDeg||!cleanPrism(part)||!cleanPrism(target.part))throw Error("Up-to-face currently requires plain rectangular or circular prisms.");
+ const dest=extrusionGeometryReference(target.reference,target.part.depthMm,target.extrusionEnd,target.extrusionOptions?.startOffsetMm);
  const n=normal(source),m=normal(dest),alignment=dot(n,m);
  if(Math.abs(Math.abs(alignment)-1)>1e-9)throw Error("Termination face must be parallel to the sketch plane.");
  const start=referencePoint(dest,[0,0,0]),end=referencePoint(dest,[0,0,target.part.depthMm]);

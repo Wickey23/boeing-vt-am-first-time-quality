@@ -4,8 +4,9 @@ import {constraintsSatisfied,MAX_CONSTRAINTS,type Constraint} from "./cad-sketch
 import {readSketchReference,XY_REFERENCE,exportReferenceBody,type SketchReference} from "./cad-reference-plane";
 import {readExtrusionEnd,extrusionGeometryReference,type ExtrusionEnd} from "./cad-extrusion-end";
 import {readFaceTermination,resolveFaceDepth,targetGeometrySignature,type FaceTermination,type CommittedFaceTermination} from "./cad-extrusion-target";
+import {readExtrusionOptions,extrusionGeometryPart,type ExtrusionOptions} from "./cad-extrusion-draft";
 export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
-export type StudioBody={id:string;part:CadPart;reference?:SketchReference;extrusionEnd?:ExtrusionEnd;faceTermination?:CommittedFaceTermination;source?:{sketchId:string;revision:number}};
+export type StudioBody={id:string;part:CadPart;reference?:SketchReference;extrusionEnd?:ExtrusionEnd;extrusionOptions?:ExtrusionOptions;faceTermination?:CommittedFaceTermination;source?:{sketchId:string;revision:number}};
 export type BooleanFeature={id:string;name:string;kind:"union"|"subtract"|"intersect";target:string;tool:string};
 export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[]};
 export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
@@ -43,14 +44,17 @@ export function readMultiStudio(value:unknown):MultiStudio{
   const source=b.source,reference=b.reference===undefined?undefined:readSketchReference(b.reference);
   if(source){const s=sketches.find(s=>s.id===source.sketchId);if(!s||!revisionOk(source.revision)||source.revision>s.revision)throw Error("Invalid body sketch dependency.");if(source.revision===s.revision&&JSON.stringify(reference??XY_REFERENCE)!==JSON.stringify(s.reference??XY_REFERENCE))throw Error("Current body reference does not match its sketch.");}
   const extrusionEnd=b.extrusionEnd===undefined?undefined:readExtrusionEnd(b.extrusionEnd,part.depthMm);
-  extrusionGeometryReference(reference,part.depthMm,extrusionEnd);
+  const extrusionOptions=b.extrusionOptions===undefined?undefined:readExtrusionOptions(b.extrusionOptions);
+  extrusionGeometryReference(reference,part.depthMm,extrusionEnd,extrusionOptions?.startOffsetMm);
+  extrusionGeometryPart(part,extrusionEnd,extrusionOptions);
   let faceTermination:CommittedFaceTermination|undefined;
   if(b.faceTermination!==undefined){
+   if(extrusionOptions&&(extrusionOptions.startOffsetMm!==0||extrusionOptions.draftDeg!==0))throw Error("Target termination cannot be combined with start offset or draft yet.");
    const f=readFaceTermination(b.faceTermination);
    if(typeof b.faceTermination.targetSignature!=="string"||b.faceTermination.targetSignature.length>100000||!b.faceTermination.targetSignature.length||(extrusionEnd&&extrusionEnd.kind!=="forward"))throw Error("Invalid committed face termination.");
    faceTermination={...f,targetSignature:b.faceTermination.targetSignature};
   }
-  return {id:b.id,part,...(faceTermination?{faceTermination}:{}),...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
+  return {id:b.id,part,...(extrusionOptions?{extrusionOptions}:{}),...(faceTermination?{faceTermination}:{}),...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
  });
  const byBody=new Map(bodies.map(b=>[b.id,b]));
  for(const b of bodies){
@@ -113,15 +117,17 @@ export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number
  const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
  return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
 }
-export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,end?:ExtrusionEnd,face?:FaceTermination|null):MultiStudio{
+export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,end?:ExtrusionEnd,face?:FaceTermination|null,options?:ExtrusionOptions):MultiStudio{
  const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
  const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
  if(b.source&&!s)throw Error("Sketch missing.");
  const reference=s?s.reference:b.reference;
  const requested=face===null?undefined:face??(end===undefined?b.faceTermination:undefined);
+ const extrusionOptions=options===undefined?b.extrusionOptions:readExtrusionOptions(options);
  let extrusionEnd=end??b.extrusionEnd,faceTermination:CommittedFaceTermination|undefined;
  let part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});
  if(requested){
+  if(extrusionOptions&&(extrusionOptions.startOffsetMm!==0||extrusionOptions.draftDeg!==0))throw Error("Target termination cannot be combined with start offset or draft yet.");
   const spec=readFaceTermination(requested),t=d.bodies.find(x=>x.id===spec.targetId);
   if(!t||t.id===id)throw Error("Choose a distinct target body.");
   // Check cycles before inspecting target status.
@@ -130,15 +136,15 @@ export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm
   const resolved=resolveFaceDepth(part,reference,t,spec);part=validateCadPart({...part,depthMm:resolved});
   extrusionEnd={kind:"forward"};faceTermination={...spec,targetSignature:targetGeometrySignature(t)};
  }
- exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
- return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(faceTermination?{faceTermination}:{}),...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
+ exportReferenceBody(extrusionGeometryPart(part,extrusionEnd,extrusionOptions),extrusionGeometryReference(reference,part.depthMm,extrusionEnd,extrusionOptions?.startOffsetMm));
+ return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(extrusionOptions?{extrusionOptions}:{}),...(faceTermination?{faceTermination}:{}),...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
 }
 /** Independent solids may be moved without breaking a sketch dependency. */
 export function setIndependentBodyReference(d:MultiStudio,id:string,reference:SketchReference):MultiStudio{
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
  if(b.source)throw Error("Move the source sketch reference and regenerate a linked body.");
  if(b.faceTermination)throw Error("Remove face termination before moving this dependent body.");
- const frame=readSketchReference(reference);exportReferenceBody(b.part,extrusionGeometryReference(frame,b.part.depthMm,b.extrusionEnd));
+ const frame=readSketchReference(reference);exportReferenceBody(extrusionGeometryPart(b.part,b.extrusionEnd,b.extrusionOptions),extrusionGeometryReference(frame,b.part.depthMm,b.extrusionEnd,b.extrusionOptions?.startOffsetMm));
  return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{...x,reference:frame}:x)});
 }
 export function saveBooleanFeature(d:MultiStudio,feature:BooleanFeature):MultiStudio{
@@ -160,5 +166,5 @@ export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
 export function verifyStudioBody(d:MultiStudio,id:string){
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
  if(linkedBodyStatus(d,b)==="stale")throw Error("Regenerate the stale linked body before export.");
- return exportReferenceBody(b.part,extrusionGeometryReference(b.reference,b.part.depthMm,b.extrusionEnd));
+ return exportReferenceBody(extrusionGeometryPart(b.part,b.extrusionEnd,b.extrusionOptions),extrusionGeometryReference(b.reference,b.part.depthMm,b.extrusionEnd,b.extrusionOptions?.startOffsetMm));
 }
