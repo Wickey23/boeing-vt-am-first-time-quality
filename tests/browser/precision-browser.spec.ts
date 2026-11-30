@@ -71,3 +71,18 @@ test("mixed precision Boolean subtracts a linked cylindrical sketch from a block
  await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
  await expect(page.getByText("Verified result volume: "+(9600-200*Math.PI).toFixed(4)+" mm³")).toBeVisible();
 });
+
+test("extrusion Remove creates an editable feature and automatically verifies the result",async({page})=>{
+ test.skip(process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION!=="1"||process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT!=="1","isolated precision runtime only");test.setTimeout(90000);
+ await page.goto("/cad/multi");await page.getByRole("button",{name:"New block body"}).click();await page.getByRole("button",{name:"New block body"}).click();
+ await page.getByLabel("Start offset (mm)",{exact:true}).fill("4");
+ await page.getByLabel("Extrusion operation",{exact:true}).selectOption("remove");
+ await page.getByLabel("Extrusion operation target",{exact:true}).selectOption({label:"Body 1"});
+ await page.getByRole("button",{name:"Apply extrusion operation"}).click();
+ await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
+ await expect(page.getByText("Verified result volume: 4800.0000 mm³",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Download Boolean STEP"})).toBeEnabled();
+ await expect(page.getByRole("button",{name:"Body 2 · independent",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Save document"}).click();await page.reload();
+ await expect(page.getByText("Remove extrusion Body 2 · subtract (regenerate in Boolean editor)",{exact:true})).toBeVisible();
+});

@@ -10,9 +10,10 @@ import {checkBooleanEvidence,type BooleanKind} from "@/lib/cad-precision-boolean
 import type {MultiStudio} from "@/lib/cad-multi-studio";
 import {validateStepDownload} from "@/lib/cad-step-download";
 const enabled=process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION==="1"&&process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT==="1";
-export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(doc:MultiStudio)=>void}){
+export default function CadBooleanLab({doc,onChange,requestedFeature}:{doc:MultiStudio;onChange:(doc:MultiStudio)=>void;requestedFeature?:string|null}){
  const [featureId,setFeatureId]=useState(""),[featureName,setFeatureName]=useState("Boolean 1"),[definitionStatus,setDefinitionStatus]=useState("");
  const [target,setTarget]=useState(""),[tool,setTool]=useState(""),[kind,setKind]=useState<BooleanKind>("union"),[message,setMessage]=useState(""),[running,setRunning]=useState(false),[result,setResult]=useState<{signature:string;bytes:ArrayBuffer;volume:number;preview:ReturnType<typeof validateBooleanPreview>}|null>(null);
+ const details=useRef<HTMLDetailsElement|null>(null),autoRun=useRef<string|null>(null),handled=useRef<string|null>(null);
  const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  let plan:ReturnType<typeof planStudioChain>|null=null,reason="";
  try{plan=planStudioChain(doc,kind,target,tool,featureId);}catch(e){reason=e instanceof Error?e.message:"Invalid operands.";}
@@ -20,6 +21,8 @@ export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current!==null)clearTimeout(timer.current);timer.current=null;}
  useEffect(()=>()=>stop(),[]);
  useEffect(()=>{stop();setRunning(false);setResult(null);setMessage("");},[signature]);
+ useEffect(()=>{if(!requestedFeature){handled.current=null;autoRun.current=null;return;}if(handled.current===requestedFeature)return;const f=doc.booleans?.find(f=>f.id===requestedFeature);if(!f)return;handled.current=requestedFeature;autoRun.current=f.id;setFeatureId(f.id);setFeatureName(f.name);setKind(f.kind);setTarget(f.target);setTool(f.tool);setDefinitionStatus("Extrusion operation definition saved. Save document to retain it.");if(details.current)details.current.open=true;},[requestedFeature,doc]);
+ useEffect(()=>{if(featureId&&!doc.booleans?.some(f=>f.id===featureId)){setFeatureId("");setTarget("");setTool("");setDefinitionStatus("");autoRun.current=null;}},[doc,featureId]);
 
  function start(){
   if(!enabled||!plan||running)return;
@@ -34,10 +37,13 @@ export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(
    timer.current=setTimeout(()=>fail("Boolean exceeded 60-second limit."),60000);w.postMessage({id,type:"boolean-chain",plan:expected});
   }catch(e){stop();setRunning(false);setMessage(e instanceof Error?e.message:"Worker unavailable.");}
  }
- return <details className="cadEvidence"><summary>Experimental precision Boolean</summary>
+ // The explicit Apply extrusion operation click queues one run once its saved
+ // definition has been selected. Subsequent document edits never auto-run.
+ useEffect(()=>{if(autoRun.current!==featureId||!plan||!enabled||running)return;autoRun.current=null;start();},[featureId,signature,running]);
+ return <details ref={details} className="cadEvidence"><summary>Experimental precision Boolean</summary>
  <p>Chain earlier Boolean results from translated and fully XYZ-rotated rectangular bodies, or coaxial or offset parallel cylinders along arbitrary axes. Mixed rectangular/cylindrical chains support parallel principal-axis cylinders with strictly internal disjoint or concentric circular footprints. Boundary-crossing circular footprints and oblique rectangular/cylindrical mixtures are not supported. Full 3D box rotations support up to four source bodies. Offset cylindrical chains support up to eight sources; tangent footprints are not supported. Nonparallel union/intersection supports two cylinders with crossing centerlines and unclipped overlap; subtraction requires a strictly smaller tool radius. Perpendicular principal-axis union/intersection also supports clipped end caps. Skew axes, oblique cap clipping, clipped subtraction and nonparallel chains remain unsupported. Every operation requires positive overlap and one solid result. Sources remain unchanged. Operation definitions can be saved and edited. Results are regenerated on demand and never replace source bodies.</p>
  {!enabled?<p>Precision Boolean runtime is disabled in this build.</p>:<>
- <div className="cadSelectionBar"><label>Saved Boolean feature<select aria-label="Saved Boolean feature" value={featureId} onChange={e=>{const f=doc.booleans?.find(f=>f.id===e.target.value);setFeatureId(f?.id??"");if(f){setFeatureName(f.name);setKind(f.kind);setTarget(f.target);setTool(f.tool);}else{setFeatureName("Boolean "+((doc.booleans?.length??0)+1));setTarget("");setTool("");}setDefinitionStatus("");}}><option value="">New feature</option>{doc.booleans?.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+ <div className="cadSelectionBar"><label>Saved Boolean feature<select aria-label="Saved Boolean feature" value={featureId} onChange={e=>{autoRun.current=null;const f=doc.booleans?.find(f=>f.id===e.target.value);setFeatureId(f?.id??"");if(f){setFeatureName(f.name);setKind(f.kind);setTarget(f.target);setTool(f.tool);}else{setFeatureName("Boolean "+((doc.booleans?.length??0)+1));setTarget("");setTool("");}setDefinitionStatus("");}}><option value="">New feature</option>{doc.booleans?.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
  <label>Boolean feature name<input aria-label="Boolean feature name" maxLength={80} value={featureName} onChange={e=>setFeatureName(e.target.value)}/></label>
  <button type="button" disabled={!plan||!featureName.trim()} onClick={()=>{try{const id=featureId||crypto.randomUUID();onChange(saveBooleanFeature(doc,{id,name:featureName.trim(),kind,target,tool}));setFeatureId(id);setDefinitionStatus("Boolean definition saved. Save document to retain it.");}catch(e){setDefinitionStatus(e instanceof Error?e.message:"Save failed.");}}}>Save Boolean feature</button>
  <button type="button" disabled={!featureId} onClick={()=>{if(!window.confirm("Delete this Boolean definition? Source bodies remain."))return;try{onChange(removeBooleanFeature(doc,featureId));setFeatureId("");setDefinitionStatus("Boolean definition removed.");}catch(e){setDefinitionStatus(e instanceof Error?e.message:"Delete failed.");}}}>Delete Boolean feature</button></div>
