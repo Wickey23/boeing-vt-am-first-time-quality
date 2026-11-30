@@ -1,0 +1,25 @@
+import {test,expect} from "@playwright/test";
+test("target-scoped through-all and up-to-next persist and regenerate in multi-body editor",async({page})=>{
+ await page.goto("/cad/multi");
+ await page.getByRole("button",{name:"New block body"}).click();await page.getByRole("button",{name:"New block body"}).click();
+ await page.getByText("Sketch reference plane · XY",{exact:true}).click();
+ await page.getByLabel("Origin Z (mm)",{exact:true}).fill("20");await page.getByRole("button",{name:"Apply reference plane"}).click();
+ await page.getByRole("button",{name:"Body 1 · independent",exact:true}).click();
+ await page.getByLabel("Extrusion end condition",{exact:true}).selectOption("up-to-next");
+ await page.getByLabel("Termination target",{exact:true}).selectOption({label:"Body 2"});
+ await page.getByRole("button",{name:"Regenerate body"}).click();
+ await expect(page.getByText("Committed extrusion interval: 0.000 to 20.000 mm along sketch normal.")).toBeVisible();
+ await page.getByLabel("Extrusion end condition",{exact:true}).selectOption("through-all");
+ await page.getByLabel("Through clearance (mm)",{exact:true}).fill("0.2");
+ await page.getByRole("button",{name:"Regenerate body"}).click();
+ await expect(page.getByText("Committed extrusion interval: 0.000 to 28.200 mm along sketch normal.")).toBeVisible();
+ await page.getByRole("button",{name:"Save document"}).click();await page.reload();
+ await page.getByRole("button",{name:"Body 1 · current",exact:true}).click();
+ await expect(page.getByLabel("Extrusion end condition",{exact:true})).toHaveValue("through-all");
+ await expect(page.getByLabel("Through clearance (mm)",{exact:true})).toHaveValue("0.2");
+ await page.getByRole("button",{name:"Body 2 · independent",exact:true}).click();
+ await page.getByLabel("Extrusion depth (mm)",{exact:true}).fill("12");await page.getByRole("button",{name:"Regenerate body"}).click();
+ await page.getByRole("button",{name:"Body 1 · stale",exact:true}).click();await expect(page.getByRole("button",{name:"Export selected STL"})).toBeDisabled();
+ await page.getByRole("button",{name:"Regenerate body"}).click();
+ await expect(page.getByText("Committed extrusion interval: 0.000 to 32.200 mm along sketch normal.")).toBeVisible();
+});

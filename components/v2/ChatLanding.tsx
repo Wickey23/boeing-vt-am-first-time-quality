@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import WorkspaceTour from "@/components/WorkspaceTour";
 import {useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {ArrowUp,FileBox,FileUp,Paperclip,ShieldCheck,X} from "lucide-react";
@@ -54,14 +55,17 @@ export default function ChatLanding(){
  };
  return <section className="oaHome oaDocumentCenter" aria-label="Start an engineering conversation">
   <div className="oaDocumentHeading"><FileBox size={18}/> ORIENTAI / Study manager</div>
-  <h1 className="oaGreeting">Engineering studies</h1>
-  <Link className="oaOpenSandbox" href="/copilot/workbench"><FileBox size={19}/> Open engineering sandbox</Link>
+  <h1 className="oaGreeting">Engineering studies</h1><WorkspaceTour workspace="home"/>
+  <div className="oaWorkspaceLaunches" aria-label="Choose workspace">
+   <Link className="oaWorkspaceLaunch" href="/cad"><FileBox size={24}/><span><strong>Part Studio</strong><small>Create a part, sketch, edit features and inspect a 3D model.</small></span></Link>
+   <Link className="oaWorkspaceLaunch" href="/copilot/workbench"><FileBox size={24}/><span><strong>Open engineering sandbox</strong><small>Inspect geometry, review LPBF risks and generate evidence.</small></span></Link>
+  </div>
   <p className="oaSubGreeting">Import a part, open your saved study, or start with a research benchmark.</p>
   <div className="oaGuidedStart" role="region" aria-label="Start a guided part review" style={{width:"min(100%,760px)",border:"1px solid var(--oa-border)",borderRadius:16,padding:"22px 24px",background:"var(--oa-card)",display:"grid",gap:12}}>
     <strong style={{fontSize:19}}>New part study</strong>
     <p style={{fontSize:14,lineHeight:1.6,color:"var(--oa-muted)",margin:0}}>You do not need to know which analysis to run. Upload a metal 3D-printing STL, confirm its dimensions, tell us what the part does, and review the manufacturing concerns.</p>
     <div style={{display:"flex",flexWrap:"wrap",gap:8,fontSize:12,color:"var(--oa-muted)"}}><span>1. Upload STL</span><span>→</span><span>2. Confirm size</span><span>→</span><span>3. Describe use</span><span>→</span><span>4. Review risks</span></div>
-    <button type="button" disabled={!analysis.ready} onClick={()=>fileInput.current?.click()} style={{justifySelf:"start",padding:"12px 18px",border:0,borderRadius:9,fontWeight:700,fontSize:14,background:"var(--oa-strong)",color:"var(--oa-bg)",cursor:"pointer",maxWidth:"100%"}}><FileUp size={16} style={{verticalAlign:"middle",marginRight:7}}/>Upload STL to start guided review</button>
+    <button type="button" disabled={!analysis.ready} onClick={()=>fileInput.current?.click()} style={{justifySelf:"start",padding:"12px 18px",border:0,borderRadius:9,fontWeight:700,fontSize:14,background:"var(--oa-strong)",color:"#fff",cursor:"pointer",maxWidth:"100%"}}><FileUp size={16} style={{verticalAlign:"middle",marginRight:7}}/>Upload STL to start guided review</button>
     <div role="group" aria-label="Synthetic research benchmark parts" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}}>
       <span style={{fontSize:12,color:"var(--oa-muted)"}}>Test with a synthetic part:</span>
       {ORIENTAI_BENCHMARKS.map(item=><button key={item.id} type="button" disabled={!analysis.ready}

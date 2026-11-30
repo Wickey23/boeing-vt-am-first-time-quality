@@ -1,12 +1,55 @@
 name: Experimental precision kernel qualification
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/cad-precision-kernel.ts'
+      - 'lib/cad-precision-boolean.ts'
+      - 'lib/cad-boolean-chain.ts'
+      - 'lib/cad-crossing-cylinder-boolean.ts'
+      - 'lib/cad-parallel-cylinder-boolean.ts'
+      - 'lib/cad-rotated-boolean.ts'
+      - 'lib/cad-oriented-boolean.ts'
+      - 'lib/cad-mixed-boolean.ts'
+      - 'lib/cad-boolean-primitives.ts'
+      - 'lib/cad-coaxial-boolean.ts'
+      - 'lib/cad-boolean-preview.ts'
+      - 'lib/cad-replicad-boolean.ts'
+      - 'components/CadBooleanLab.tsx'
+      - 'lib/cad-replicad-adapter.ts'
+      - 'scripts/qualify-precision-kernel.mjs'
+      - 'scripts/qualify-step-native.py'
+      - 'lib/cad-step-download.ts'
+      - 'scripts/*precision-browser*.mjs'
+      - 'lib/cad-precision-browser-evidence.ts'
+      - 'components/CadPrecisionLab.tsx'
+      - 'tests/browser/precision-browser.spec.ts'
+      - '.github/workflows/precision-qualification.yml'
   push:
     branches: [main]
     paths:
       - 'lib/cad-precision-kernel.ts'
+      - 'lib/cad-precision-boolean.ts'
+      - 'lib/cad-boolean-chain.ts'
+      - 'lib/cad-crossing-cylinder-boolean.ts'
+      - 'lib/cad-parallel-cylinder-boolean.ts'
+      - 'lib/cad-rotated-boolean.ts'
+      - 'lib/cad-oriented-boolean.ts'
+      - 'lib/cad-mixed-boolean.ts'
+      - 'lib/cad-boolean-primitives.ts'
+      - 'lib/cad-coaxial-boolean.ts'
+      - 'lib/cad-boolean-preview.ts'
+      - 'lib/cad-replicad-boolean.ts'
+      - 'components/CadBooleanLab.tsx'
       - 'lib/cad-replicad-adapter.ts'
       - 'scripts/qualify-precision-kernel.mjs'
+      - 'scripts/qualify-step-native.py'
+      - 'lib/cad-step-download.ts'
+      - 'scripts/*precision-browser*.mjs'
+      - 'lib/cad-precision-browser-evidence.ts'
+      - 'components/CadPrecisionLab.tsx'
+      - 'tests/browser/precision-browser.spec.ts'
       - '.github/workflows/precision-qualification.yml'
 permissions:
   contents: read
@@ -29,8 +72,51 @@ jobs:
       - name: Execute native CAD to STEP qualification
         run: node --import tsx scripts/qualify-precision-kernel.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: precision-kernel-qualification
           path: precision-qualification/
+          if-no-files-found: warn
+          retention-days: 14
+
+  browser:
+    needs: [native-import]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_EXPERIMENTAL_PRECISION: '1'
+      NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false --ignore-scripts replicad@1.2.1 replicad-opencascadejs@1.2.1
+      - run: node scripts/build-precision-browser.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- tests/browser/precision-browser.spec.ts
+
+  native-import:
+    needs: [qualify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: precision-kernel-qualification
+          path: precision-qualification/
+      - run: python -m pip install 'cadquery-ocp==7.8.1.1.post1'
+      - run: python scripts/qualify-step-native.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-step-import-evidence
+          path: precision-qualification/native-import-report.json
           if-no-files-found: error
           retention-days: 14

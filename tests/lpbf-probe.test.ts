@@ -47,7 +47,7 @@ test("Imported powered and zero-power travel remain distinguishable in captured 
  const plan={...parseScanCsv(rows.join("\n")),sha256:"c".repeat(64)};
  const result=simulateMovingSource(f,1,input,undefined,plan,1,{xMm:0,yMm:0,zMm:0});
  const readings=result.probe?.sampledPoints??[];
- assert.equal(result.engine,"lpbf-imported-enthalpy-0.1");
+ assert.equal(result.engine,"lpbf-imported-enthalpy-0.2");
  assert.ok(readings.some(s=>s.laserActive&&s.laserPowerW===80));
  assert.ok(readings.some(s=>!s.laserActive&&s.laserPowerW===0));
  assert.ok(result.summary.absorbedEnergyJ>0);

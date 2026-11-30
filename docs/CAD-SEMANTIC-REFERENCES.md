@@ -1,0 +1,5 @@
+# Semantic feature references — first implementation
+
+The Part Studio can track a committed feature or datum while editing and regenerating a local document. Existing explicit IDs are retained; the base, origin, standard planes and corner treatment have namespaced semantic roles. The tracker is session-local and resets on import. It walks retained revision history, detects deletion and changed definitions, distinguishes suppression from removal, and rejects missing source snapshots. Mesh selection IDs are still scoped to the current tessellation.
+
+Not implemented: persistent document-wide UUIDs, persisted reference bindings, actual B-rep topology naming, generated-copy references, arbitrary face/edge references, or references across documents. A delete/recreate that happens entirely inside one uncommitted draft cannot be detected by revision comparison. The source snapshot must still be retained; history truncation invalidates the reference rather than guessing. These identifiers must not be used to attach manufacturing results to an unverified surface. Precision-kernel qualification and explicit topology lineage are separate release gates.

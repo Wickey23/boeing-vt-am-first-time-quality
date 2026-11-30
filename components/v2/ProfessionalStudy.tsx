@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import WorkspaceTour from "@/components/WorkspaceTour";
 import {
  ArrowRight,ArrowUp,Box,Check,CheckCircle2,ChevronDown,ClipboardCheck,Maximize2,MoreHorizontal,Compass,Hand,Eye,PanelLeftClose,PanelLeftOpen,GripVertical,
  Download,FileText,FileUp,Info,Layers,MessageSquare,Pause,Play,RotateCcw,Minimize2,
@@ -560,6 +561,7 @@ export default function ProfessionalStudy(){
    <GripVertical size={15} aria-hidden="true"/>
   </div>}
   <aside className="psViewerColumn" aria-label="Persistent engineering model viewer">
+    <div className="oaTourEngineering"><WorkspaceTour workspace="engineering"/></div>
    <div className="psReferenceViewerCard">
     <header className="psReferenceViewerHeader">
      <strong><Box size={19}/>3D Viewer <span>· {projectName}</span></strong>

@@ -5,7 +5,9 @@ export type MeshFinding={code:string;level:"blocker"|"review";message:string};
 export type MeshAudit={triangles:number;openEdges:number;nonManifoldEdges:number;disconnectedShells:number;smallestEdgeMm:number;degenerateTriangles?:number;nonManifoldVertices?:number;intersectionScreen?:IntersectionScreen;surfaceAreaMm2?:number;solidVolumeMm3?:number|null;findings:MeshFinding[]};
 export function auditSTL(data:ArrayBuffer,unitScale=1):MeshAudit{
  if(!Number.isFinite(unitScale)||unitScale<=0)throw Error("Invalid STL unit scale");
- const geo=new STLLoader().parse(data),pos=geo.getAttribute("position");
+ let geo:ReturnType<STLLoader["parse"]>;
+ try{geo=new STLLoader().parse(data);}catch{throw Error("Invalid or empty STL triangles");}
+ const pos=geo.getAttribute("position");
  if(!pos||pos.count===0||pos.count%3!==0){geo.dispose();throw Error("Invalid or empty STL triangles");}
  try{
  const parent:number[]=[],rank:number[]=[],keys=new Map<string,number>(),edges=new Map<string,{count:number;balance:number}>();

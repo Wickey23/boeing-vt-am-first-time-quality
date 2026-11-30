@@ -13,6 +13,8 @@ import {
  LPBF_DEMO_INPUTS,validateLpbfInputs,type LpbfInputs,type LpbfResult,type LpbfFrame,type LpbfProbePoint,type LpbfProbeSample
 } from "./lpbf-transient";
 export const MOVING_SOURCE_VERSION="lpbf-raster-enthalpy-0.2";
+export const IMPORTED_MOVING_SOURCE_VERSION="lpbf-imported-enthalpy-0.2";
+export const GENERATED_MOVING_SOURCE_VERSION="lpbf-occupied-voxel-enthalpy-0.1";
 export type MovingInputs=LpbfInputs&{
  beamRadiusMm:number;liquidusC:number;latentHeatJKg:number;
 };
@@ -299,7 +301,7 @@ export function simulateMovingSource(
   relativeEnergyImbalance:relative,peakSolidTemperatureC:peak,
   exceedsSolidus:peak>=input.solidusC,timeSteps:steps
  };
- return {engine:scanPlan?(scanOrigin==="generated-voxel"?"lpbf-occupied-voxel-enthalpy-0.1":"lpbf-imported-enthalpy-0.2"):MOVING_SOURCE_VERSION,inputs:{...input},
+ return {engine:scanPlan?(scanOrigin==="generated-voxel"?GENERATED_MOVING_SOURCE_VERSION:IMPORTED_MOVING_SOURCE_VERSION):MOVING_SOURCE_VERSION,inputs:{...input},
   layerMapping:mapping,
   probe:probePoint&&probeCenter?{
    model:"INTERNAL_THERMAL_VOXEL_PROBE_UNVALIDATED",requestedMm:{...probePoint},sampledVoxelCenterMm:probeCenter,

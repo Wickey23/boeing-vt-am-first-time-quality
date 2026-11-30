@@ -3,6 +3,11 @@ import {validatePolygon,type CadVertex} from "./cad-polygon";
 const STEPS=128;
 /** Closed radial/axial section. xMm is radius, yMm is global Z. */
 export function validateRevolveProfile(value:unknown):CadVertex[]{
+ // Report incompatible radial-axis contact before generic polygon intersection validation.
+ if(Array.isArray(value)&&value.every(p=>p&&Number.isFinite(p.xMm)&&Number.isFinite(p.yMm))){
+  const onAxis=value.flatMap((p,i)=>p.xMm===0?[i]:[]);
+  if(onAxis.length>2||(onAxis.length===2&&onAxis[1]-onAxis[0]!==1&&onAxis[1]-onAxis[0]!==value.length-1))throw Error("Revolve profile may touch the axis at one vertex or one continuous edge.");
+ }
  const points=validatePolygon(value);
  if(points.some(p=>p.xMm<0||p.yMm<0))throw Error("Revolve radius and axial coordinates must be nonnegative.");
  const axis=points.flatMap((p,i)=>p.xMm===0?[i]:[]);
