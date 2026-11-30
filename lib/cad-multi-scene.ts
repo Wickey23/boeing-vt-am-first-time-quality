@@ -4,7 +4,7 @@ import {boundsOfPoints,type Axis3,type Bounds3} from "./assembly-placement";
 import {planStudioChain} from "./cad-boolean-chain";
 import type {validateBooleanPreview} from "./cad-boolean-preview";
 import {linkedBodyStatus,verifyStudioBody,type MultiStudio} from "./cad-multi-studio";
-export type SceneBody={id:string;name:string;positions:Float32Array;bounds:Bounds3;triangles:number;colorIndex:number};
+export type SceneBody={id:string;name:string;positions:Float32Array;bounds:Bounds3;triangles:number;colorIndex:number;preview?:boolean};
 export type MultiScene={components:SceneBody[];bounds:Bounds3|null;totalTriangles:number;withheld:{id:string;name:string;reason:string}[]};
 export const MULTI_SCENE_TRIANGLE_LIMIT=30000;
 export type SceneBooleanResult={featureId:string;signature:string;preview:ReturnType<typeof validateBooleanPreview>};
@@ -59,4 +59,12 @@ export function visibleMultiScene(scene:MultiScene,hidden:readonly string[],isol
 export function rollbackMultiScene(doc:MultiStudio,scene:MultiScene,position:number|null):MultiScene{
  const states=featureStates(doc,position),components=scene.components.filter(c=>states.get(c.id)==="active");
  return {...scene,components,bounds:sceneBounds(components),totalTriangles:components.reduce((n,c)=>n+c.triangles,0)};
+}
+
+/** Preview is display-only; committed counts, export and history stay unchanged. */
+export function withExtrusionPreview(scene:MultiScene,preview:SceneBody,replacesId?:string):MultiScene{
+ const components=scene.components.filter(c=>c.id!==replacesId),total=components.reduce((n,c)=>n+c.triangles,0)+preview.triangles;
+ if(total>MULTI_SCENE_TRIANGLE_LIMIT)throw Error("Draft preview exceeds shared viewport triangle budget.");
+ const next=[...components,{...preview,preview:true}];
+ return {...scene,components:next,bounds:sceneBounds(next),totalTriangles:total};
 }

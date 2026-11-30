@@ -7,7 +7,7 @@ test("named sketch reference persists and creates a verified placed body",async(
  await expect(page.getByText("Entity sketch · XZ",{exact:true})).toBeVisible();
  const plane=page.locator('svg[aria-label="Entity drawing plane"]');
  async function at(x:number,y:number){const q=await plane.evaluate((node,p)=>{const m=(node as SVGSVGElement).getScreenCTM()!;const q=new DOMPoint(150+p.x*2.8,150-p.y*2.8).matrixTransform(m);return {x:q.x,y:q.y};},{x,y});await page.mouse.click(q.x,q.y);}
- await page.getByRole("button",{name:"Circle",exact:true}).click();await at(0,0);await at(5,0);
+ await page.getByRole("button",{name:"Circle",exact:true}).click();await plane.scrollIntoViewIfNeeded();await at(0,0);await at(5,0);
  await page.getByRole("button",{name:"Create linked body",exact:true}).click();
  await expect(page.getByText("Body reference: XZ · exported in document coordinates.")).toBeVisible();
  await page.getByRole("button",{name:"Save document"}).click();await page.reload();

@@ -34,9 +34,9 @@ test("experimental multi-body Boolean executes and exports separate STEP",async(
  await expect(page.getByText("Verified result volume: 14400.0000 mm³")).toBeVisible();
  await expect(page.getByRole("region",{name:"Verified Boolean result preview"})).toBeVisible();
  await page.getByRole("button",{name:"Save Boolean feature",exact:true}).click();
- await expect(page.getByRole("heading",{name:"Boolean features (1)"})).toBeVisible();
+ await expect(page.getByRole("list",{name:"Ordered feature history"}).locator('[data-feature-kind="boolean"]')).toHaveCount(1);
  const pending=page.waitForEvent("download");await page.getByRole("button",{name:"Download Boolean STEP"}).click();const f=await pending;expect(f.suggestedFilename()).toBe("orientai-union.step");
- await expect(page.getByRole("heading",{name:"Bodies (2)"})).toBeVisible();
+ await expect(page.getByRole("list",{name:"Ordered feature history"}).locator('[data-feature-kind="extrusion"]')).toHaveCount(2);
  await page.getByRole("button",{name:"Save document",exact:true}).click();await page.reload();
  await page.getByText("Experimental precision Boolean",{exact:true}).click();
  await page.getByLabel("Saved Boolean feature",{exact:true}).selectOption({label:"Boolean 1"});
@@ -94,7 +94,7 @@ test("sketch extrusion Remove creates a linked tool and verified shared result i
  await page.goto("/cad/multi");await page.getByRole("button",{name:"New block body"}).click();await page.getByRole("button",{name:"New sketch",exact:true}).click();
  const plane=page.locator('svg[aria-label="Entity drawing plane"]');
  async function at(x:number,y:number){const q=await plane.evaluate((node,p)=>{const m=(node as SVGSVGElement).getScreenCTM()!;const q=new DOMPoint(150+p.x*2.8,150-p.y*2.8).matrixTransform(m);return {x:q.x,y:q.y};},{x,y});await page.mouse.click(q.x,q.y);}
- await page.getByRole("button",{name:"Circle",exact:true}).click();await at(0,0);await at(5,0);
+ await page.getByRole("button",{name:"Circle",exact:true}).click();await plane.scrollIntoViewIfNeeded();await at(0,0);await at(5,0);
  await page.getByLabel("Extrusion depth (mm)",{exact:true}).fill("10");await page.getByLabel("Start offset (mm)",{exact:true}).fill("-1");
  await page.getByLabel("Extrusion operation",{exact:true}).selectOption("remove");await page.getByLabel("Extrusion operation target",{exact:true}).selectOption({label:"Body 1"});
  await page.getByRole("button",{name:"Apply sketch extrusion operation",exact:true}).click();
