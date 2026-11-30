@@ -161,7 +161,7 @@ export default function NativePartStudio(){
  });
  const contextValid=context&&context.source===draft&&context.scope===documentScope;
  const contextActions=contextValid?(context.kind==="workspace"?commandContextActions(WORKSPACE_CONTEXT_COMMANDS,bindings):
-  featureContextActions(context.kind,bindings,context.id&&Object.prototype.hasOwnProperty.call(featureStates,context.id)?{
+  featureContextActions(context.kind,context.kind==="base"?{...bindings,extrude:{...bindings.extrude,run:()=>focusFeature("cad-profile")}}:bindings,context.id&&Object.prototype.hasOwnProperty.call(featureStates,context.id)?{
    id:context.id,suppressed:(draft.suppressedIds??[]).includes(context.id),disabled:!!focus,
    toggle:()=>{if(context.id&&!focus)toggleFeature(context.id);},
    remove:()=>{if(context.id&&!focus&&window.confirm("Delete this feature from the draft?"))deleteFeature(context.id);}
