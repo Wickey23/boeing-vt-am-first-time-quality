@@ -1,5 +1,5 @@
 import {precisionPlan,PRECISION_VOLUME_TOLERANCE,type Point3,type PrecisionPrimitive,type PrecisionKernel} from "./cad-precision-kernel";
-import {readSketchReference,XY_REFERENCE} from "./cad-reference-plane";
+import {extrusionGeometryReference} from "./cad-extrusion-end";
 import {linkedBodyStatus,type MultiStudio,type StudioBody} from "./cad-multi-studio";
 export type BooleanKind="union"|"subtract"|"intersect";
 export type Box=Extract<PrecisionPrimitive,{kind:"box"}>;
@@ -31,7 +31,7 @@ export function booleanPlan(kind:BooleanKind,aValue:unknown,bValue:unknown):Bool
 }
 export function bodyBox(doc:MultiStudio,body:StudioBody):Box{
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
- const p=precisionPlan(body.part),frame=readSketchReference(body.reference??XY_REFERENCE);
+ const p=precisionPlan(body.part),frame=extrusionGeometryReference(body.reference,body.part.depthMm,body.extrusionEnd);
  if(p.base.kind!=="box"||p.operations.length||frame.rotationDeg.some(v=>v!==0))throw Error("Initial precision Boolean supports translated, unrotated rectangular solids without secondary features.");
  const offset=(v:Point3)=>v.map((x,i)=>x+frame.originMm[i]) as Point3;
  return readBox({kind:"box",min:offset(p.base.min),max:offset(p.base.max)});

@@ -8,6 +8,7 @@ import CadReferencePlane from "./CadReferencePlane";
 import CadBooleanLab from "./CadBooleanLab";
 import ViewerErrorBoundary from "./ViewerErrorBoundary";
 import {EMPTY_MULTI,readMultiStudio,addNamedSketch,updateNamedSketch,setNamedSketchReference,renameNamedSketch,addStudioBody,regenerateStudioBody,setIndependentBodyReference,removeStudioItem,linkedBodyStatus,verifyStudioBody,type MultiStudio} from "@/lib/cad-multi-studio";
+import {extrusionInterval,type ExtrusionEnd} from "@/lib/cad-extrusion-end";
 import {prepareMultiScene,visibleMultiScene} from "@/lib/cad-multi-scene";
 import {cadPartFileName,cadPartMetrics} from "@/lib/native-cad-part";
 const SharedViewport=dynamic(()=>import("./AssemblyViewport"),{ssr:false});
@@ -15,7 +16,7 @@ const KEY="orientai-multi-studio-v1";
 export default function CadMultiStudio(){
  const [doc,setDoc]=useState<MultiStudio>(EMPTY_MULTI),[selected,setSelected]=useState(""),[saved,setSaved]=useState(JSON.stringify(EMPTY_MULTI)),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [hidden,setHidden]=useState<string[]>([]),[isolated,setIsolated]=useState<string|null>(null),[fit,setFit]=useState(0);
- const [name,setName]=useState(""),[depth,setDepth]=useState("8");
+ const [name,setName]=useState(""),[depth,setDepth]=useState("8"),[endKind,setEndKind]=useState<ExtrusionEnd["kind"]>("forward"),[negative,setNegative]=useState("4");
  const dirty=JSON.stringify(doc)!==saved;
  const sketch=doc.sketches.find(s=>s.id===selected),body=doc.bodies.find(b=>b.id===selected);
  const stale=!!body&&linkedBodyStatus(doc,body)==="stale";
@@ -23,7 +24,7 @@ export default function CadMultiStudio(){
  const activeIsolation=isolated&&scene.components.some(c=>c.id===isolated)?isolated:null;
  const visible=useMemo(()=>visibleMultiScene(scene,hidden,activeIsolation),[scene,hidden,activeIsolation]);
  function transact(fn:()=>MultiStudio){try{setDoc(fn());setError("");return true;}catch(e){setError(e instanceof Error?e.message:"Document operation failed.");return false;}}
- function select(id:string,d=doc){setSelected(id);const b=d.bodies.find(x=>x.id===id);setName(b?.part.name??"");setDepth(String(b?.part.depthMm??8));setError("");}
+ function select(id:string,d=doc){setSelected(id);const b=d.bodies.find(x=>x.id===id);setName(b?.part.name??"");setDepth(String(b?.part.depthMm??8));setEndKind(b?.extrusionEnd?.kind??"forward");setNegative(String(b?.extrusionEnd?.kind==="two-sided"?b.extrusionEnd.negativeMm:(b?.part.depthMm??8)/2));setError("");}
  useEffect(()=>{try{const raw=localStorage.getItem(KEY);if(raw){const d=readMultiStudio(JSON.parse(raw));setDoc(d);setSaved(JSON.stringify(d));}}catch(e){setError("Saved multi-body document could not be opened.");}},[]);
  useEffect(()=>{if(!dirty)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[dirty]);
 
@@ -48,9 +49,9 @@ export default function CadMultiStudio(){
     <CadBooleanLab doc={doc} onChange={setDoc}/>
     {sketch?<><h2>{sketch.name}</h2><button type="button" onClick={()=>{const next=window.prompt("Sketch name",sketch.name);if(next!==null)transact(()=>renameNamedSketch(doc,sketch.id,next));}}>Rename sketch</button><CadReferencePlane key={sketch.id+":"+(sketch.reference?JSON.stringify(sketch.reference):"XY")} reference={sketch.reference} onApply={reference=>{if(transact(()=>setNamedSketchReference(doc,sketch.id,reference)))setNotice("Reference plane applied.");}}/><CadEntitySketchEditor planeLabel={sketch.reference?.kind??"XY"} key={sketch.id} sketch={sketch.geometry} constraints={sketch.constraints} onSketch={geometry=>{transact(()=>updateNamedSketch(doc,sketch.id,geometry,sketch.constraints));}} onConstraints={constraints=>{transact(()=>updateNamedSketch(doc,sketch.id,sketch.geometry,constraints));}} onApply={()=>addBody(sketch.id)} applyLabel="Create linked body" persistenceNote="Sketch, constraints and reference frame are saved in the multi-body document. Changes mark linked bodies stale until explicit regeneration."/></>:
      body?<><h2>{body.part.name}</h2><p role="status">Body source: {linkedBodyStatus(doc,body)}{body.source?" · "+doc.sketches.find(s=>s.id===body.source!.sketchId)?.name:""}</p>
-      <div className="cadSelectionBar"><label>Body name<input value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><label>Extrusion depth (mm)<input type="number" min=".1" max="2000" step="any" value={depth} onChange={e=>setDepth(e.target.value)}/></label><button type="button" onClick={()=>{if(transact(()=>regenerateStudioBody(doc,body.id,name,Number(depth))))setNotice("Body regenerated and verified.");}}>Regenerate body</button><button type="button" disabled={stale} onClick={()=>{try{download(cadPartFileName(body.part),verifyStudioBody(doc,body.id).stl,"model/stl");}catch(e){setError(e instanceof Error?e.message:"Export blocked.");}}}>Export selected STL</button></div>
+      <div className="cadSelectionBar"><label>Body name<input value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><label>Extrusion depth (mm)<input type="number" min=".1" max="2000" step="any" value={depth} onChange={e=>setDepth(e.target.value)}/></label><label>Extrusion end condition<select aria-label="Extrusion end condition" value={endKind} onChange={e=>setEndKind(e.target.value as ExtrusionEnd["kind"])}><option value="forward">Blind (forward)</option><option value="reverse">Blind (reverse)</option><option value="symmetric">Symmetric (total depth)</option><option value="two-sided">Two-sided (total depth)</option></select></label>{endKind==="two-sided"&&<label>Negative side depth (mm)<input type="number" min=".05" step="any" value={negative} onChange={e=>setNegative(e.target.value)}/></label>}<button type="button" onClick={()=>{const end:ExtrusionEnd=endKind==="two-sided"?{kind:endKind,negativeMm:Number(negative)}:{kind:endKind};if(transact(()=>regenerateStudioBody(doc,body.id,name,Number(depth),end)))setNotice("Body regenerated and verified.");}}>Regenerate body</button><button type="button" disabled={stale} onClick={()=>{try{download(cadPartFileName(body.part),verifyStudioBody(doc,body.id).stl,"model/stl");}catch(e){setError(e instanceof Error?e.message:"Export blocked.");}}}>Export selected STL</button></div>
       {!body.source&&<CadReferencePlane key={body.id+":"+JSON.stringify(body.reference??null)} reference={body.reference} onApply={reference=>{if(transact(()=>setIndependentBodyReference(doc,body.id,reference)))setNotice("Independent body placement verified.");}}/>}
-      {stale?<p>Linked sketch changed. Regenerate before preview or export. Prior solid remains retained.</p>:<><p>Body reference: {body.reference?.kind??"XY"} · exported in document coordinates.</p><p>Committed nominal volume: {cadPartMetrics(body.part).volumeMm3.toFixed(3)} mm³</p></>}
+      {stale?<p>Linked sketch changed. Regenerate before preview or export. Prior solid remains retained.</p>:<><p>Body reference: {body.reference?.kind??"XY"} · exported in document coordinates.</p><p>Committed extrusion interval: {extrusionInterval(body.part.depthMm,body.extrusionEnd).map(v=>v.toFixed(3)).join(" to ")} mm along sketch normal.</p><p>Committed nominal volume: {cadPartMetrics(body.part).volumeMm3.toFixed(3)} mm³</p></>}
      </>:<p>Create a sketch or block body, or select an existing document item.</p>}
    </section>
   </div>

@@ -1,6 +1,6 @@
 import {readBox,type Box} from "./cad-precision-boolean";
 import {precisionPlan,type Point3,type PrecisionPrimitive} from "./cad-precision-kernel";
-import {readSketchReference,XY_REFERENCE} from "./cad-reference-plane";
+import {extrusionGeometryReference} from "./cad-extrusion-end";
 import {placePoint} from "./assembly-placement";
 import {linkedBodyStatus,type MultiStudio,type StudioBody} from "./cad-multi-studio";
 export type AxialCylinder=Extract<PrecisionPrimitive,{kind:"cylinder"}>&{direction:Point3};
@@ -47,7 +47,7 @@ export function readAxialCylinder(value:unknown):AxialCylinder{
 }
 export function primitiveForBody(doc:MultiStudio,body:StudioBody):BooleanPrimitive{
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
- const plan=precisionPlan(body.part),frame=readSketchReference(body.reference??XY_REFERENCE),p=plan.base;
+ const plan=precisionPlan(body.part),frame=extrusionGeometryReference(body.reference,body.part.depthMm,body.extrusionEnd),p=plan.base;
  if(plan.operations.length)throw Error("Boolean source operands must have no secondary features.");
  const placement={translationMm:frame.originMm,rotationDeg:frame.rotationDeg};
  const world=(q:Point3)=>placePoint(q,placement) as Point3;

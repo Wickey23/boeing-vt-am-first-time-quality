@@ -2,8 +2,9 @@ import {DEFAULT_CAD_PART,validateCadPart,type CadPart} from "./native-cad-part";
 import {validateSketch,sketchToProfile,sketchExtrusionDraft,EMPTY_SKETCH,type SketchDocument} from "./cad-sketch-entities";
 import {constraintsSatisfied,MAX_CONSTRAINTS,type Constraint} from "./cad-sketch-constraints";
 import {readSketchReference,XY_REFERENCE,exportReferenceBody,type SketchReference} from "./cad-reference-plane";
+import {readExtrusionEnd,extrusionGeometryReference,type ExtrusionEnd} from "./cad-extrusion-end";
 export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
-export type StudioBody={id:string;part:CadPart;reference?:SketchReference;source?:{sketchId:string;revision:number}};
+export type StudioBody={id:string;part:CadPart;reference?:SketchReference;extrusionEnd?:ExtrusionEnd;source?:{sketchId:string;revision:number}};
 export type BooleanFeature={id:string;name:string;kind:"union"|"subtract"|"intersect";target:string;tool:string};
 export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[]};
 export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
@@ -40,7 +41,9 @@ export function readMultiStudio(value:unknown):MultiStudio{
   if(!b)throw Error("Invalid body.");addId(b.id);const part=validateCadPart(b.part);
   const source=b.source,reference=b.reference===undefined?undefined:readSketchReference(b.reference);
   if(source){const s=sketches.find(s=>s.id===source.sketchId);if(!s||!revisionOk(source.revision)||source.revision>s.revision)throw Error("Invalid body sketch dependency.");if(source.revision===s.revision&&JSON.stringify(reference??XY_REFERENCE)!==JSON.stringify(s.reference??XY_REFERENCE))throw Error("Current body reference does not match its sketch.");}
-  return {id:b.id,part,...(reference?{reference}:{}),...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
+  const extrusionEnd=b.extrusionEnd===undefined?undefined:readExtrusionEnd(b.extrusionEnd,part.depthMm);
+  extrusionGeometryReference(reference,part.depthMm,extrusionEnd);
+  return {id:b.id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
  });
  const raw=d.booleans;
  if(raw!==undefined&&(!Array.isArray(raw)||raw.length>24))throw Error("Invalid Boolean feature list.");
@@ -82,24 +85,24 @@ function profile(s:NamedSketch){
  if(s.constraints.length&&!constraintsSatisfied(s.geometry,s.constraints))throw Error("Solve the sketch constraints before regeneration.");
  return sketchToProfile(s.geometry);
 }
-export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,sketchId?:string):MultiStudio{
+export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,sketchId?:string,extrusionEnd?:ExtrusionEnd):MultiStudio{
  const s=sketchId?d.sketches.find(x=>x.id===sketchId):undefined;
  if(sketchId&&!s)throw Error("Sketch missing.");
- const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,reference??XY_REFERENCE);
- return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
+ const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
+ return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
 }
-export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number):MultiStudio{
+export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,end?:ExtrusionEnd):MultiStudio{
  const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
  const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
  if(b.source&&!s)throw Error("Sketch missing.");
- const part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});const reference=s?s.reference:b.reference;exportReferenceBody(part,reference??XY_REFERENCE);
- return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
+ const part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});const reference=s?s.reference:b.reference,extrusionEnd=end??b.extrusionEnd;exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
+ return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
 }
 /** Independent solids may be moved without breaking a sketch dependency. */
 export function setIndependentBodyReference(d:MultiStudio,id:string,reference:SketchReference):MultiStudio{
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
  if(b.source)throw Error("Move the source sketch reference and regenerate a linked body.");
- const frame=readSketchReference(reference);exportReferenceBody(b.part,frame);
+ const frame=readSketchReference(reference);exportReferenceBody(b.part,extrusionGeometryReference(frame,b.part.depthMm,b.extrusionEnd));
  return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{...x,reference:frame}:x)});
 }
 export function saveBooleanFeature(d:MultiStudio,feature:BooleanFeature):MultiStudio{
@@ -120,5 +123,5 @@ export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
 export function verifyStudioBody(d:MultiStudio,id:string){
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
  if(linkedBodyStatus(d,b)==="stale")throw Error("Regenerate the stale linked body before export.");
- return exportReferenceBody(b.part,b.reference??XY_REFERENCE);
+ return exportReferenceBody(b.part,extrusionGeometryReference(b.reference,b.part.depthMm,b.extrusionEnd));
 }
