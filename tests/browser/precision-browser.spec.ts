@@ -81,6 +81,8 @@ test("extrusion Remove creates an editable feature and automatically verifies th
  await page.getByRole("button",{name:"Apply extrusion operation"}).click();
  await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
  await expect(page.getByText("Verified result volume: 4800.0000 mm³",{exact:true})).toBeVisible();
+ await expect(page.getByRole("status",{name:"Visible Boolean result count"})).toHaveText("1 of 1 Boolean results visible");
+ await expect(page.getByRole("status",{name:"Visible body count"})).toContainText("0 of 2 bodies visible");
  await expect(page.getByRole("button",{name:"Download Boolean STEP"})).toBeEnabled();
  await expect(page.getByRole("button",{name:"Body 2 · independent",exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Save document"}).click();await page.reload();
