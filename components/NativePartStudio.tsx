@@ -24,6 +24,7 @@ import {LOFT_EXAMPLE} from "@/lib/cad-loft";
 import {REVOLVE_EXAMPLE} from "@/lib/cad-revolve";
 import {cadFeatureStates,removeCadFeature,type FeatureState} from "@/lib/cad-feature-state";
 import CadSelectionViewport from "./CadSelectionViewport";
+import {dimensionHandles,dimensionDraft} from "@/lib/cad-dimension-handles";
 import CadReferenceInspector from "./CadReferenceInspector";
 import CadPrecisionLab from "./CadPrecisionLab";
 import CadFeatureGraph from "./CadFeatureGraph";
@@ -36,6 +37,7 @@ export default function NativePartStudio(){
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
  const [previewDraft,setPreviewDraft]=useState(false);
  const [sketchOpen,setSketchOpen]=useState(false);
+ const [showDimensionHandles,setShowDimensionHandles]=useState(false);
  const [entityMode,setEntityMode]=useState(false);
  const [entitySketch,setEntitySketch]=useState<SketchDocument>(EMPTY_SKETCH);
  const [sketchConstraints,setSketchConstraints]=useState<Constraint[]>([]);
@@ -170,7 +172,8 @@ export default function NativePartStudio(){
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {meshResult?.part===displayedPart&&<div role="status" style={{padding:"6px 10px",fontSize:12,background:"#f6f8fb"}}>Geometry check passed · {meshResult.verification.mesh.triangles.toLocaleString()} triangles · single closed, consistently oriented shell · nominal volume deviation {(meshResult.verification.relativeVolumeError*100).toFixed(3)}%. Not a manufacturing or structural approval.</div>}
-    {url&&meshResult?.part===displayedPart&&<CadSelectionViewport key={url} url={url}/>}
+    {dimensionHandles(draft).length>0&&<div className="cadSelectionBar"><button type="button" aria-pressed={showDimensionHandles} disabled={!!focus||dirty&&!previewing} onClick={()=>setShowDimensionHandles(v=>!v)}>Dimension handles</button>{showDimensionHandles&&<small>Drag a handle along its projected axis; release to preview the draft. Regenerate to commit.</small>}</div>}
+    {url&&meshResult?.part===displayedPart&&<CadSelectionViewport key={url} url={url} handles={showDimensionHandles&&!focus&&(!dirty||previewing)?dimensionHandles(displayedPart):[]} onDimensionEdit={(key,value)=>{try{const next=dimensionDraft(draft,key,value);verifiedCadExport(next);setDraft(next);setPreviewDraft(true);setError("");setNotice("Viewport dimension updated. Regenerate to commit.");}catch(e){setError(e instanceof Error?e.message:"Invalid viewport dimension.");}}}/>} 
     </>}
    </section>
    <section id="cad-feature-inspector" aria-label="Feature properties" className="cadInspector">

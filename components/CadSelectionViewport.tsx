@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import type {DimensionHandle,DimensionKey} from "@/lib/cad-dimension-handles";
 import dynamic from "next/dynamic";
 import {emptyMeshSelection,toggleMeshSelection,MAX_MESH_SELECTIONS} from "@/lib/cad-selection";
 import type {MeshSnapMode} from "@/lib/cad-mesh-measurement";
@@ -7,7 +8,7 @@ import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
 
 /** Parent must key this component by the displayed mesh URL so regeneration cannot retain stale references. */
-export default function CadSelectionViewport({url}:{url:string}){
+export default function CadSelectionViewport({url,handles=[],onDimensionEdit}:{url:string;handles?:readonly DimensionHandle[];onDimensionEdit?:(key:DimensionKey,value:number)=>void}){
  const [selection,setSelection]=useState(()=>emptyMeshSelection(url));
  const [enabled,setEnabled]=useState(false);
  const clear=()=>setSelection(s=>emptyMeshSelection(url,s.mode));
@@ -22,7 +23,7 @@ export default function CadSelectionViewport({url}:{url:string}){
   </div>
   {enabled&&<div className="cadSelectionNotice">Click to toggle mesh entities. Markers refer to this tessellation only, not persistent CAD faces or edges. Selections clear when the model changes.</div>}
   <ViewerErrorBoundary fallback={<p>3D preview unavailable. The editable part and STL export remain available.</p>}>
-   <ModelViewer url={url} unitScale={1} cadStyle onMeshPick={enabled?pick=>setSelection(s=>toggleMeshSelection(s,url,pick)):undefined} meshPicks={selection.picks} snapMode={selection.mode} connectMeshPicks={false}/>
+   <ModelViewer url={url} unitScale={1} cadStyle onMeshPick={enabled?pick=>setSelection(s=>toggleMeshSelection(s,url,pick)):undefined} meshPicks={selection.picks} snapMode={selection.mode} connectMeshPicks={false} dimensionHandles={enabled?[]:handles} onDimensionEdit={onDimensionEdit}/>
   </ViewerErrorBoundary>
  </>;
 }

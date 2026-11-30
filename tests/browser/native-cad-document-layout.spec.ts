@@ -174,3 +174,13 @@ test("feature replay loads a prefix as draft without immediately changing the co
  await expect(props.getByLabel("Centered hole diameter (mm)",{exact:true})).toHaveValue("0");
  await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
 });
+
+test("viewport dimension handle keyboard edit creates a draft",async({page})=>{
+ await page.goto("/cad");
+ await page.getByRole("button",{name:"Dimension handles",exact:true}).click();
+ const handle=page.getByRole("button",{name:"Drag width dimension"});
+ await expect(handle).toBeVisible();
+ await handle.press("ArrowRight");
+ await expect(page.getByRole("region",{name:"Feature properties"}).getByLabel("Width (mm)",{exact:true})).toHaveValue("41");
+ await expect(page.getByRole("navigation",{name:"Part Studio commands"}).getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
+});
