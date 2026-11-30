@@ -6,6 +6,8 @@ import {dirname,resolve} from "node:path";
 import {createHash} from "node:crypto";
 import {DEFAULT_CAD_PART} from "../lib/native-cad-part.ts";
 import {buildPrecisionStep,precisionPlan,PRECISION_VOLUME_TOLERANCE} from "../lib/cad-precision-kernel.ts";
+import {booleanPlan,buildBooleanStep,checkBooleanEvidence} from "../lib/cad-precision-boolean.ts";
+import {replicadBooleanKernel,inspectBooleanBody} from "../lib/cad-replicad-boolean.ts";
 import {replicadKernel} from "../lib/cad-replicad-adapter.ts";
 const require=createRequire(import.meta.url);
 const replicad=await import("replicad");
@@ -90,6 +92,16 @@ for(const [name,part] of fixtures){
   report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:roundTrip,relativeError,operationCount:result.operationCount,expectedBounds,nativeBounds,importedBounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});
   console.log(name,"passed",relativeError);
   await writeFile("precision-qualification/partial-report.json",JSON.stringify({status:"incomplete until all fixtures pass",fixtures:report},null,2));
+ }finally{imported.delete();}
+}
+for(const [kind,expected,expectedBounds] of [["union",15,[[0,0,0],[3,3,3]]],["subtract",7,[[0,0,0],[2,2,2]]],["intersect",1,[[1,1,1],[2,2,2]]]]){
+ const name="boolean-"+kind,plan=booleanPlan(kind,{kind:"box",min:[0,0,0],max:[2,2,2]},{kind:"box",min:[1,1,1],max:[3,3,3]});
+ assert.equal(plan.expectedVolumeMm3,expected);assert.deepEqual(plan.expectedBounds,expectedBounds);
+ const result=buildBooleanStep(plan,replicadBooleanKernel(replicad)),imported=await replicad.importSTEP(result.step);
+ try{
+ const evidence={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,evidence);
+ const bytes=Buffer.from(await result.step.arrayBuffer());await writeFile("precision-qualification/"+name+".step",bytes);
+ report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:evidence.volumeMm3,relativeError:Math.abs(evidence.volumeMm3-expected)/expected,operationCount:1,expectedBounds,nativeBounds:result.bounds,importedBounds:evidence.bounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});console.log(name,"passed");
  }finally{imported.delete();}
 }
 await writeFile("precision-qualification/report.json",JSON.stringify({runtime:"replicad 1.2.1 / replicad-opencascadejs 1.2.1",boundsToleranceMm,volumeRelativeTolerance:PRECISION_VOLUME_TOLERANCE,booleanOwnership:"verified-cut-and-fuse",fixtures:report},null,2));

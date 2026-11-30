@@ -20,3 +20,18 @@ test("experimental Part Studio precision worker qualifies committed geometry",as
  }else await expect(exportButton).toHaveCount(0);
  await expect(page.getByRole("button",{name:"Export STEP",exact:true})).toHaveCount(0);
 });
+
+test("experimental multi-body Boolean executes and exports separate STEP",async({page})=>{
+ test.skip(process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION!=="1"||process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT!=="1","isolated precision runtime only");
+ test.setTimeout(90000);await page.goto("/cad/multi");
+ await page.getByRole("button",{name:"New block body"}).click();await page.getByRole("button",{name:"New block body"}).click();
+ await page.getByText("Sketch reference plane · XY",{exact:true}).click();await page.getByLabel("Origin X (mm)",{exact:true}).fill("20");await page.getByRole("button",{name:"Apply reference plane"}).click();
+ await page.getByText("Experimental precision Boolean",{exact:true}).click();
+ await page.getByLabel("Target body",{exact:true}).selectOption({label:"Body 1"});
+ await page.getByLabel("Tool body",{exact:true}).selectOption({label:"Body 2"});
+ await page.getByRole("button",{name:"Run precision Boolean"}).click();
+ await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
+ await expect(page.getByText("Verified result volume: 14400.0000 mm³")).toBeVisible();
+ const pending=page.waitForEvent("download");await page.getByRole("button",{name:"Download Boolean STEP"}).click();const f=await pending;expect(f.suggestedFilename()).toBe("orientai-union.step");
+ await expect(page.getByRole("heading",{name:"Bodies (2)"})).toBeVisible();
+});

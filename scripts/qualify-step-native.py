@@ -17,6 +17,9 @@ from OCP.TopAbs import TopAbs_SOLID
 root = Path("precision-qualification")
 report = json.loads((root / "report.json").read_text())
 expected = {
+    "boolean-union": (15, [0,0,0,3,3,3]),
+    "boolean-subtract": (7, [0,0,0,2,2,2]),
+    "boolean-intersect": (1, [1,1,1,2,2,2]),
     "box": (9600, [-20,-15,0,20,15,8]),
     "cylinder": (math.pi*15**2*8, [-15,-15,0,15,15,8]),
     "through-hole": (9600-math.pi*4**2*8, [-20,-15,0,20,15,8]),

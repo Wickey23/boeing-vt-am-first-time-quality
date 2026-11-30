@@ -2,6 +2,8 @@
 import * as replicad from "replicad";
 import initOC from "replicad-opencascadejs";
 import {buildPrecisionStep,precisionPlan,PRECISION_VOLUME_TOLERANCE} from "../lib/cad-precision-kernel.ts";
+import {buildBooleanStep,booleanPlan,checkBooleanEvidence} from "../lib/cad-precision-boolean.ts";
+import {replicadBooleanKernel,inspectBooleanBody} from "../lib/cad-replicad-boolean.ts";
 import {replicadKernel} from "../lib/cad-replicad-adapter.ts";
 
 let runtime;
@@ -17,8 +19,15 @@ const initialize=()=>runtime??=(async()=>{
 })();
 self.onmessage=async({data})=>{
  const id=data?.id;
- if(typeof id!=="string"||data?.type!=="qualify")return;
+ if(typeof id!=="string"||!["qualify","boolean"].includes(data?.type))return;
  try{
+  if(data.type==="boolean"){
+   await initialize();const plan=booleanPlan(data.plan.kind,data.plan.a,data.plan.b),result=buildBooleanStep(plan,replicadBooleanKernel(replicad));
+   const imported=await replicad.importSTEP(result.step);
+   let roundTrip;try{roundTrip={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,roundTrip);}finally{imported.delete();}
+   const bytes=await result.step.arrayBuffer();
+   self.postMessage({id,type:"boolean-result",volumeMm3:result.volumeMm3,solidCount:result.solidCount,bounds:result.bounds,roundTrip,stepBytes:bytes.byteLength,bytes},[bytes]);return;
+  }
   const plan=precisionPlan(data.part);
   const kernel=await initialize();
   const result=buildPrecisionStep(data.part,kernel);
