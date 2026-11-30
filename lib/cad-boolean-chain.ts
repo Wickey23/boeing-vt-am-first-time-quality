@@ -59,6 +59,7 @@ export function analyzeBooleanChain(raw:unknown,root:string):ChainPlan{
  const cylinders=ordinary.filter(n=>n.kind==="cylinder");
  if(cylinders.length){
   const boxCount=nodes.filter(n=>n.kind==="box").length;
+  if(boxCount&&cylinders.some(n=>n.kind==="cylinder"&&!n.cylinder.direction.includes(1)))throw Error("Mixed rectangular/cylindrical chains require principal-axis cylinders.");
   const stages=boxCount?analyzeMixedStages(ordinary):analyzeCoaxialStages(ordinary.filter((n):n is Exclude<typeof n,{kind:"box"}>=>n.kind!=="box"));
   return {nodes,root,stages,...stages[root],operationCount:nodes.length-cylinders.length-boxCount,curved:true};
  }

@@ -25,12 +25,25 @@ export function readRotatedBox(value:unknown):RotatedBox{
  return {kind:"rotated-box",min:b.min,max:b.max,angleDeg:p.angleDeg};
 }
 const axis=(v:Point3)=>v.findIndex(n=>Math.abs(n)===1);
+/** Validate a real circular cylinder with a unit direction; canonicalize sign so
+ * the same solid specified from its opposite end has a consistent axis. */
 export function readAxialCylinder(value:unknown):AxialCylinder{
  const p=value as AxialCylinder;
- if(!p||p.kind!=="cylinder"||!Number.isFinite(p.radiusMm)||p.radiusMm<.05||p.radiusMm>1000||!Number.isFinite(p.heightMm)||p.heightMm<.1||p.heightMm>2000||!Array.isArray(p.origin)||p.origin.length!==3||p.origin.some(n=>!Number.isFinite(n)||Math.abs(n)>3000)||!Array.isArray(p.direction)||p.direction.length!==3||p.direction.some(n=>n!==0&&n!==1)||p.direction.filter(n=>n===1).length!==1)throw Error("Invalid principal-axis cylinder.");
- const a=axis(p.direction);
- if(p.origin.some((n,i)=>i===a?n+p.heightMm>3000:Math.abs(n)+p.radiusMm>3000))throw Error("Cylinder exceeds coordinate limits.");
- return {kind:"cylinder",radiusMm:p.radiusMm,heightMm:p.heightMm,origin:[...p.origin],direction:[...p.direction]};
+ if(!p||p.kind!=="cylinder"||!Number.isFinite(p.radiusMm)||p.radiusMm<.05||p.radiusMm>1000||!Number.isFinite(p.heightMm)||p.heightMm<.1||p.heightMm>2000||!Array.isArray(p.origin)||p.origin.length!==3||p.origin.some(n=>!Number.isFinite(n)||Math.abs(n)>3000)||!Array.isArray(p.direction)||p.direction.length!==3||p.direction.some(n=>!Number.isFinite(n)))throw Error("Invalid cylinder.");
+ const length=Math.hypot(...p.direction);
+ if(Math.abs(length-1)>1e-9)throw Error("Cylinder direction must be a unit vector.");
+ let d=p.direction.map(v=>Math.abs(v)<1e-14?0:v/length) as Point3;
+ const origin=p.origin.slice() as Point3;
+ const leading=d.find(v=>Math.abs(v)>1e-12);
+ if(leading===undefined)throw Error("Invalid cylinder direction.");
+ if(leading<0){for(let i=0;i<3;i++)origin[i]+=d[i]*p.heightMm;d=d.map(v=>v===0?0:-v) as Point3;}
+ // Preserve exactly principal directions for the existing mixed-cell verifier.
+ if(d.some(v=>Math.abs(v)===1))d=d.map(v=>Math.abs(v)===1?v:0) as Point3;
+ for(let i=0;i<3;i++){
+  const end=origin[i]+d[i]*p.heightMm,r=p.radiusMm*Math.sqrt(Math.max(0,1-d[i]*d[i]));
+  if(Math.min(origin[i],end)-r< -3000||Math.max(origin[i],end)+r>3000)throw Error("Cylinder exceeds coordinate limits.");
+ }
+ return {kind:"cylinder",radiusMm:p.radiusMm,heightMm:p.heightMm,origin,direction:d};
 }
 export function primitiveForBody(doc:MultiStudio,body:StudioBody):BooleanPrimitive{
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
@@ -50,8 +63,6 @@ export function primitiveForBody(doc:MultiStudio,body:StudioBody):BooleanPrimiti
   return readBox({kind:"box",min,max});
  }
  if(p.kind!=="cylinder")throw Error("Unexpected base primitive.");
- const d=vector([0,0,1]),i=axis(d),origin=world(p.origin);
- if(d[i]<0)origin[i]-=p.heightMm;
- const direction:[number,number,number]=[0,0,0];direction[i]=1;
- return readAxialCylinder({...p,origin,direction});
+ const direction=placePoint([0,0,1],{...placement,translationMm:[0,0,0]});
+ return readAxialCylinder({...p,origin:world(p.origin),direction});
 }
