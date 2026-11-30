@@ -6,6 +6,7 @@ import {dirname,resolve} from "node:path";
 import {createHash} from "node:crypto";
 import {DEFAULT_CAD_PART} from "../lib/native-cad-part.ts";
 import {buildPrecisionStep,precisionPlan,PRECISION_VOLUME_TOLERANCE} from "../lib/cad-precision-kernel.ts";
+import {validateBooleanPreview} from "../lib/cad-boolean-preview.ts";
 import {booleanPlan,buildBooleanStep,checkBooleanEvidence} from "../lib/cad-precision-boolean.ts";
 import {replicadBooleanKernel,inspectBooleanBody} from "../lib/cad-replicad-boolean.ts";
 import {replicadKernel} from "../lib/cad-replicad-adapter.ts";
@@ -100,6 +101,7 @@ for(const [kind,expected,expectedBounds] of [["union",15,[[0,0,0],[3,3,3]]],["su
  const result=buildBooleanStep(plan,replicadBooleanKernel(replicad)),imported=await replicad.importSTEP(result.step);
  try{
  const evidence={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,evidence);
+ const mesh=imported.mesh({tolerance:.01,angularTolerance:10});validateBooleanPreview(plan,Array.from(mesh.vertices),Array.from(mesh.triangles));
  const bytes=Buffer.from(await result.step.arrayBuffer());await writeFile("precision-qualification/"+name+".step",bytes);
  report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:evidence.volumeMm3,relativeError:Math.abs(evidence.volumeMm3-expected)/expected,operationCount:1,expectedBounds,nativeBounds:result.bounds,importedBounds:evidence.bounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});console.log(name,"passed");
  }finally{imported.delete();}

@@ -4,7 +4,8 @@ import {constraintsSatisfied,MAX_CONSTRAINTS,type Constraint} from "./cad-sketch
 import {readSketchReference,XY_REFERENCE,exportReferenceBody,type SketchReference} from "./cad-reference-plane";
 export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
 export type StudioBody={id:string;part:CadPart;reference?:SketchReference;source?:{sketchId:string;revision:number}};
-export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[]};
+export type BooleanFeature={id:string;name:string;kind:"union"|"subtract"|"intersect";target:string;tool:string};
+export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[]};
 export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
 const idOk=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=100;
 const nameOk=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=80;
@@ -41,7 +42,13 @@ export function readMultiStudio(value:unknown):MultiStudio{
   if(source){const s=sketches.find(s=>s.id===source.sketchId);if(!s||!revisionOk(source.revision)||source.revision>s.revision)throw Error("Invalid body sketch dependency.");if(source.revision===s.revision&&JSON.stringify(reference??XY_REFERENCE)!==JSON.stringify(s.reference??XY_REFERENCE))throw Error("Current body reference does not match its sketch.");}
   return {id:b.id,part,...(reference?{reference}:{}),...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
  });
- return {schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies};
+ const raw=d.booleans;
+ if(raw!==undefined&&(!Array.isArray(raw)||raw.length>24))throw Error("Invalid Boolean feature list.");
+ const booleans=raw?.map(f=>{
+  if(!f||!nameOk(f.name)||!["union","subtract","intersect"].includes(f.kind)||f.target===f.tool||!bodies.some(b=>b.id===f.target)||!bodies.some(b=>b.id===f.tool))throw Error("Invalid Boolean feature operands.");
+  addId(f.id);return {id:f.id,name:f.name,kind:f.kind,target:f.target,tool:f.tool};
+ });
+ return {schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies,...(booleans?{booleans}:{})};
 }
 export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{return readMultiStudio({...d,sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[]}]});}
 export function updateNamedSketch(d:MultiStudio,id:string,geometry:SketchDocument,constraints:Constraint[]):MultiStudio{
@@ -86,7 +93,16 @@ export function setIndependentBodyReference(d:MultiStudio,id:string,reference:Sk
  const frame=readSketchReference(reference);exportReferenceBody(b.part,frame);
  return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{...x,reference:frame}:x)});
 }
+export function saveBooleanFeature(d:MultiStudio,feature:BooleanFeature):MultiStudio{
+ const list=d.booleans??[],exists=list.some(f=>f.id===feature.id);
+ return readMultiStudio({...d,booleans:exists?list.map(f=>f.id===feature.id?feature:f):[...list,feature]});
+}
+export function removeBooleanFeature(d:MultiStudio,id:string):MultiStudio{
+ if(!d.booleans?.some(f=>f.id===id))throw Error("Boolean feature missing.");
+ return readMultiStudio({...d,booleans:d.booleans.filter(f=>f.id!==id)});
+}
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
+ if(d.booleans?.some(f=>f.target===id||f.tool===id))throw Error("Remove dependent Boolean features before deleting this body.");
  if(d.bodies.some(b=>b.source?.sketchId===id))throw Error("Remove dependent bodies before deleting this sketch.");
  if(!d.sketches.some(s=>s.id===id)&&!d.bodies.some(b=>b.id===id))throw Error("Document item missing.");
  return readMultiStudio({...d,sketches:d.sketches.filter(s=>s.id!==id),bodies:d.bodies.filter(b=>b.id!==id)});

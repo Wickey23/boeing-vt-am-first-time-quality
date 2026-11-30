@@ -1,13 +1,21 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import dynamic from "next/dynamic";
+import ViewerErrorBoundary from "./ViewerErrorBoundary";
+import {validateBooleanPreview} from "@/lib/cad-boolean-preview";
+import {saveBooleanFeature,removeBooleanFeature} from "@/lib/cad-multi-studio";
+const ResultViewport=dynamic(()=>import("./AssemblyViewport"),{ssr:false});
 import {planStudioBoolean,checkBooleanEvidence,type BooleanKind} from "@/lib/cad-precision-boolean";
 import type {MultiStudio} from "@/lib/cad-multi-studio";
 import {validateStepDownload} from "@/lib/cad-step-download";
 const enabled=process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION==="1"&&process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT==="1";
-export default function CadBooleanLab({doc}:{doc:MultiStudio}){
- const [target,setTarget]=useState(""),[tool,setTool]=useState(""),[kind,setKind]=useState<BooleanKind>("union"),[message,setMessage]=useState(""),[running,setRunning]=useState(false),[result,setResult]=useState<{signature:string;bytes:ArrayBuffer;volume:number}|null>(null);
+export default function CadBooleanLab({doc,onChange}:{doc:MultiStudio;onChange:(doc:MultiStudio)=>void}){
+ const [featureId,setFeatureId]=useState(""),[featureName,setFeatureName]=useState("Boolean 1"),[definitionStatus,setDefinitionStatus]=useState("");
+ const [target,setTarget]=useState(""),[tool,setTool]=useState(""),[kind,setKind]=useState<BooleanKind>("union"),[message,setMessage]=useState(""),[running,setRunning]=useState(false),[result,setResult]=useState<{signature:string;bytes:ArrayBuffer;volume:number;preview:ReturnType<typeof validateBooleanPreview>}|null>(null);
  const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
- const signature=JSON.stringify([doc,target,tool,kind]),current=result?.signature===signature?result:null;
+ const operands=doc.bodies.filter(b=>b.id===target||b.id===tool);
+ const sources=doc.sketches.filter(s=>operands.some(b=>b.source?.sketchId===s.id));
+ const signature=JSON.stringify([operands,sources,target,tool,kind]),current=result?.signature===signature?result:null;
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current!==null)clearTimeout(timer.current);timer.current=null;}
  useEffect(()=>()=>stop(),[]);
  useEffect(()=>{stop();setRunning(false);setResult(null);setMessage("");},[signature]);
@@ -21,14 +29,19 @@ export default function CadBooleanLab({doc}:{doc:MultiStudio}){
    const fail=(s:string)=>{if(worker.current!==w)return;stop();setRunning(false);setMessage(s);};
    w.onerror=()=>fail("Precision worker failed.");w.onmessageerror=()=>fail("Invalid worker response.");
    w.onmessage=e=>{if(worker.current!==w||e.data?.id!==id)return;if(e.data.type==="error"){fail(String(e.data.message));return;}
-    try{if(e.data.type!=="boolean-result")throw Error("Unexpected worker response.");checkBooleanEvidence(expected,e.data);checkBooleanEvidence(expected,e.data.roundTrip);const bytes=validateStepDownload(e.data.bytes,e.data.stepBytes);stop();setRunning(false);setResult({signature,bytes,volume:e.data.volumeMm3});setMessage("Precision Boolean verified. Source bodies unchanged.");}catch(err){fail(err instanceof Error?err.message:"Boolean verification failed.");}
+    try{if(e.data.type!=="boolean-result")throw Error("Unexpected worker response.");checkBooleanEvidence(expected,e.data);checkBooleanEvidence(expected,e.data.roundTrip);const bytes=validateStepDownload(e.data.bytes,e.data.stepBytes),preview=validateBooleanPreview(expected,e.data.vertices,e.data.triangles);stop();setRunning(false);setResult({signature,bytes,volume:e.data.volumeMm3,preview});setMessage("Precision Boolean verified. Source bodies unchanged.");}catch(err){fail(err instanceof Error?err.message:"Boolean verification failed.");}
    };
    timer.current=setTimeout(()=>fail("Boolean exceeded 60-second limit."),60000);w.postMessage({id,type:"boolean",plan:expected});
   }catch(e){stop();setRunning(false);setMessage(e instanceof Error?e.message:"Worker unavailable.");}
  }
  return <details className="cadEvidence"><summary>Experimental precision Boolean</summary>
- <p>Two translated, unrotated rectangular bodies, positive overlap and one solid result. Sources remain unchanged. Result is a separate STEP, not an editable document feature.</p>
+ <p>Two translated, unrotated rectangular bodies, positive overlap and one solid result. Sources remain unchanged. Operation definitions can be saved and edited. Results are regenerated on demand and never replace source bodies.</p>
  {!enabled?<p>Precision Boolean runtime is disabled in this build.</p>:<>
+ <div className="cadSelectionBar"><label>Saved Boolean feature<select aria-label="Saved Boolean feature" value={featureId} onChange={e=>{const f=doc.booleans?.find(f=>f.id===e.target.value);setFeatureId(f?.id??"");if(f){setFeatureName(f.name);setKind(f.kind);setTarget(f.target);setTool(f.tool);}else{setFeatureName("Boolean "+((doc.booleans?.length??0)+1));setTarget("");setTool("");}setDefinitionStatus("");}}><option value="">New feature</option>{doc.booleans?.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+ <label>Boolean feature name<input aria-label="Boolean feature name" maxLength={80} value={featureName} onChange={e=>setFeatureName(e.target.value)}/></label>
+ <button type="button" disabled={!plan||!featureName.trim()} onClick={()=>{try{const id=featureId||crypto.randomUUID();onChange(saveBooleanFeature(doc,{id,name:featureName.trim(),kind,target,tool}));setFeatureId(id);setDefinitionStatus("Boolean definition saved. Save document to retain it.");}catch(e){setDefinitionStatus(e instanceof Error?e.message:"Save failed.");}}}>Save Boolean feature</button>
+ <button type="button" disabled={!featureId} onClick={()=>{if(!window.confirm("Delete this Boolean definition? Source bodies remain."))return;try{onChange(removeBooleanFeature(doc,featureId));setFeatureId("");setDefinitionStatus("Boolean definition removed.");}catch(e){setDefinitionStatus(e instanceof Error?e.message:"Delete failed.");}}}>Delete Boolean feature</button></div>
+ {definitionStatus&&<p role="status" aria-label="Boolean definition status">{definitionStatus}</p>}
  <div className="cadSelectionBar"><label>Boolean operation<select aria-label="Boolean operation" value={kind} onChange={e=>setKind(e.target.value as BooleanKind)}>{["union","subtract","intersect"].map(k=><option key={k}>{k}</option>)}</select></label>
  <label>Target body<select aria-label="Target body" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Choose target</option>{doc.bodies.map(b=><option key={b.id} value={b.id}>{b.part.name}</option>)}</select></label>
  <label>Tool body<select aria-label="Tool body" value={tool} onChange={e=>setTool(e.target.value)}><option value="">Choose tool</option>{doc.bodies.map(b=><option key={b.id} value={b.id}>{b.part.name}</option>)}</select></label></div>
@@ -36,6 +49,6 @@ export default function CadBooleanLab({doc}:{doc:MultiStudio}){
  <button type="button" disabled={!plan||running} onClick={start}>Run precision Boolean</button>
  {running&&<button type="button" onClick={()=>{stop();setRunning(false);setMessage("Cancelled.");}}>Cancel Boolean</button>}
  {message&&<p role="status" aria-label="Boolean status">{message}</p>}
- {current&&<><p>Verified result volume: {current.volume.toFixed(4)} mm³</p><button type="button" onClick={()=>{const u=URL.createObjectURL(new Blob([current.bytes],{type:"application/step"}));const a=document.createElement("a");a.href=u;a.download="orientai-"+kind+".step";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}}>Download Boolean STEP</button></>}
+ {current&&<><section aria-label="Verified Boolean result preview"><div style={{height:320,border:"1px solid #c5d4df"}}><ViewerErrorBoundary fallback={<p>3D preview unavailable.</p>}><ResultViewport prepared={{bounds:current.preview.bounds,components:[{id:"boolean-result",positions:current.preview.positions}]}} selected={null} onSelect={()=>{}}/></ViewerErrorBoundary></div><p>{current.preview.triangles} verified preview triangles. Separate result; source scene unchanged.</p></section><p>Verified result volume: {current.volume.toFixed(4)} mm³</p><button type="button" onClick={()=>{const u=URL.createObjectURL(new Blob([current.bytes],{type:"application/step"}));const a=document.createElement("a");a.href=u;a.download="orientai-"+kind+".step";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}}>Download Boolean STEP</button></>}
  </>}</details>;
 }

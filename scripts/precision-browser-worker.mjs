@@ -24,9 +24,13 @@ self.onmessage=async({data})=>{
   if(data.type==="boolean"){
    await initialize();const plan=booleanPlan(data.plan.kind,data.plan.a,data.plan.b),result=buildBooleanStep(plan,replicadBooleanKernel(replicad));
    const imported=await replicad.importSTEP(result.step);
-   let roundTrip;try{roundTrip={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,roundTrip);}finally{imported.delete();}
+   let roundTrip,vertices,triangles;try{roundTrip={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,roundTrip);
+   const mesh=imported.mesh({tolerance:.01,angularTolerance:10});
+   if(mesh.vertices.length>270000||mesh.triangles.length>90000)throw Error("Boolean preview exceeds triangle budget.");
+   vertices=Float64Array.from(mesh.vertices);triangles=Uint32Array.from(mesh.triangles);
+   }finally{imported.delete();}
    const bytes=await result.step.arrayBuffer();
-   self.postMessage({id,type:"boolean-result",volumeMm3:result.volumeMm3,solidCount:result.solidCount,bounds:result.bounds,roundTrip,stepBytes:bytes.byteLength,bytes},[bytes]);return;
+   self.postMessage({id,type:"boolean-result",volumeMm3:result.volumeMm3,solidCount:result.solidCount,bounds:result.bounds,roundTrip,stepBytes:bytes.byteLength,bytes,vertices,triangles},[bytes,vertices.buffer,triangles.buffer]);return;
   }
   const plan=precisionPlan(data.part);
   const kernel=await initialize();
