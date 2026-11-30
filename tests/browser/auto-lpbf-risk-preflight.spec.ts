@@ -65,7 +65,7 @@ test("machine envelope changes recompute risk blockers instead of leaving stale 
  await page.getByRole("button",{name:"Confirm units & dimensions"}).click();
  const preflight=page.getByRole("region",{name:"Automatic LPBF failure-risk preflight"});
  await expect(preflight).toContainText("No issues triggered these limited geometric screening rules",{timeout:60000});
- await preflight.locator("details.oaPreflightAssumptions > summary").click();
+ await preflight.getByText("Review configured machine envelope and geometric",{exact:false}).click();
  await preflight.getByLabel("Risk preflight envelope X").fill("8");
  await expect(preflight).toContainText("Part exceeds configured build envelope",{timeout:60000});
  await expect(preflight).toContainText("X 10.0 mm > 8.000 mm");

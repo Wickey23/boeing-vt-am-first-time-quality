@@ -25,7 +25,7 @@ export const CAD_SHORTCUTS:readonly Shortcut[]=[
 type KeyInput={key:string;ctrlKey:boolean;metaKey:boolean;altKey:boolean;shiftKey:boolean;repeat?:boolean;isComposing?:boolean;defaultPrevented?:boolean};
 export function matchCadShortcut(e:KeyInput,scope:Shortcut["scope"],editing=false):Shortcut|undefined{
  if(editing||e.defaultPrevented||e.isComposing||e.repeat||e.altKey||(e.ctrlKey&&e.metaKey))return;
- const key=e.key.length===1?e.key.toLowerCase():e.key;
+ const key=e.key==="/"&&e.shiftKey?"?":e.key.length===1?e.key.toLowerCase():e.key;
  return CAD_SHORTCUTS.find(s=>s.scope===scope&&s.key===key&&!!s.primary===(e.ctrlKey||e.metaKey)&&(s.key==="?"||!!s.shift===e.shiftKey));
 }
 export function shortcutLabel(s:Shortcut){return [s.primary?"Ctrl/Cmd":"",s.shift?"Shift":"",s.key.length===1?s.key.toUpperCase():s.key].filter(Boolean).join(" + ");}

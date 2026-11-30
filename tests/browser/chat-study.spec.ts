@@ -112,7 +112,7 @@ test("LPBF solid-state thermal prototype requires approval and displays bounded 
  const data=JSON.parse(await readFile((await (await exported).path())!,"utf8"));
  expect(data.schema).toBe("orientai.lpbf-research-run.v1");
  expect(data.part.sha256).toMatch(/^[0-9a-f]{64}$/);
- expect(data.model).toBe("lpbf-solid-transient-0.1");
+ expect(data.model).toBe("lpbf-solid-transient-0.2");
  expect(data.snapshots.length).toBeGreaterThan(0);
  expect(data.summary.relativeEnergyImbalance).toBeLessThan(1e-4);
  await expect(page.getByRole("region",{name:"Failure mode assessment coverage"})).toContainText("Coarse solid-state LPBF heat-flow prototype");
@@ -144,7 +144,7 @@ test("Moving Gaussian enthalpy mode requires new approval and exports a real dis
  const download=page.waitForEvent("download");
  await panel.getByRole("button",{name:"Export research run JSON"}).click();
  const data=JSON.parse(await readFile((await (await download).path())!,"utf8"));
- expect(data.model).toBe("lpbf-raster-enthalpy-0.1");
+ expect(data.model).toBe("lpbf-raster-enthalpy-0.2");
  expect(data.inputs.latentHeatJKg).toBeGreaterThan(0);
  expect(data.summary.relativeEnergyImbalance).toBeLessThan(1e-4);
  await expect(page.getByRole("region",{name:"Failure mode assessment coverage"})).toContainText("Experimental moving-raster LPBF enthalpy heat flow");
@@ -192,7 +192,7 @@ test("Imported numerical laser CSV runs with exact path hash and invalidates on 
  const event=page.waitForEvent("download");
  await panel.getByRole("button",{name:"Export research run JSON"}).click();
  const exported=JSON.parse(await readFile((await (await event).path())!,"utf8"));
- expect(exported.model).toBe("lpbf-imported-enthalpy-0.1");
+ expect(exported.model).toBe("lpbf-imported-enthalpy-0.2");
  expect(exported.scanPlan.sourceName).toBe("synthetic-cube-plan.csv");
  expect(exported.scanPlan.segmentCount).toBe(12);
  expect(exported.scanPlan.sha256).toMatch(/^[a-f0-9]{64}$/);

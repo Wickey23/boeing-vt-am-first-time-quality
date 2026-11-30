@@ -1,0 +1,79 @@
+import {DEFAULT_CAD_PART,validateCadPart,type CadPart} from "./native-cad-part";
+import {validateSketch,sketchToProfile,EMPTY_SKETCH,type SketchDocument} from "./cad-sketch-entities";
+import {constraintsSatisfied,MAX_CONSTRAINTS,type Constraint} from "./cad-sketch-constraints";
+import {verifiedCadExport} from "./cad-mesh-verification";
+export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[]};
+export type StudioBody={id:string;part:CadPart;source?:{sketchId:string;revision:number}};
+export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[]};
+export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
+const idOk=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=100;
+const nameOk=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=80;
+const revisionOk=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=1;
+function checkConstraints(value:unknown):Constraint[]{
+ if(!Array.isArray(value)||value.length>MAX_CONSTRAINTS)throw Error("Invalid constraint list.");
+ const ids=new Set<string>();
+ const point=(v:any)=>v&&idOk(v.id)&&["a","b","point","center"].includes(v.slot);
+ const dimension=(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=.05&&v<=2000;
+ for(const c of value){
+  if(!c||!idOk(c.id)||ids.has(c.id))throw Error("Invalid or duplicate constraint ID.");
+  ids.add(c.id);
+  const valid=c.kind==="horizontal"||c.kind==="vertical"?idOk(c.line):
+   c.kind==="length"?idOk(c.line)&&dimension(c.value):
+   c.kind==="radius"?idOk(c.entity)&&dimension(c.value):
+   c.kind==="coincident"?point(c.a)&&point(c.b):
+   c.kind==="fixed"?point(c.a)&&c.value&&[c.value.x,c.value.y].every(Number.isFinite):
+   ["parallel","perpendicular","equal"].includes(c.kind)?idOk(c.a)&&idOk(c.b):false;
+  if(!valid)throw Error("Invalid constraint definition.");
+ }
+ return structuredClone(value);
+}
+export function readMultiStudio(value:unknown):MultiStudio{
+ const d=value as MultiStudio;
+ if(!d||d.schema!=="orientai.multi-studio.v1"||!nameOk(d.name)||!Array.isArray(d.sketches)||!Array.isArray(d.bodies)||d.sketches.length>16||d.bodies.length>12)throw Error("Invalid multi-body document or item limit exceeded.");
+ const ids=new Set<string>();
+ const addId=(id:string)=>{if(!idOk(id)||ids.has(id))throw Error("Duplicate or invalid document item ID.");ids.add(id);};
+ const sketches=d.sketches.map(s=>{if(!s||!nameOk(s.name)||!revisionOk(s.revision))throw Error("Invalid named sketch.");addId(s.id);return {id:s.id,name:s.name,revision:s.revision,geometry:validateSketch(s.geometry),constraints:checkConstraints(s.constraints)};});
+ const bodies=d.bodies.map(b=>{
+  if(!b)throw Error("Invalid body.");addId(b.id);const part=validateCadPart(b.part);
+  const source=b.source;
+  if(source){const s=sketches.find(s=>s.id===source.sketchId);if(!s||!revisionOk(source.revision)||source.revision>s.revision)throw Error("Invalid body sketch dependency.");}
+  return {id:b.id,part,...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
+ });
+ return {schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies};
+}
+export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{return readMultiStudio({...d,sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[]}]});}
+export function updateNamedSketch(d:MultiStudio,id:string,geometry:SketchDocument,constraints:Constraint[]):MultiStudio{
+ if(!d.sketches.some(s=>s.id===id))throw Error("Sketch missing.");
+ return readMultiStudio({...d,sketches:d.sketches.map(s=>s.id===id?{...s,geometry,constraints,revision:s.revision+1}:s)});
+}
+export function linkedBodyStatus(d:MultiStudio,b:StudioBody):"independent"|"current"|"stale"{
+ if(!b.source)return "independent";
+ return d.sketches.find(s=>s.id===b.source!.sketchId)?.revision===b.source.revision?"current":"stale";
+}
+function profile(s:NamedSketch){
+ if(s.constraints.length&&!constraintsSatisfied(s.geometry,s.constraints))throw Error("Solve the sketch constraints before regeneration.");
+ return sketchToProfile(s.geometry);
+}
+export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,sketchId?:string):MultiStudio{
+ const s=sketchId?d.sketches.find(x=>x.id===sketchId):undefined;
+ if(sketchId&&!s)throw Error("Sketch missing.");
+ const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});verifiedCadExport(part);
+ return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
+}
+export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number):MultiStudio{
+ const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
+ const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
+ if(b.source&&!s)throw Error("Sketch missing.");
+ const part=validateCadPart({...b.part,name,depthMm,...(s?{...profile(s),corner:undefined}:{})});verifiedCadExport(part);
+ return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
+}
+export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
+ if(d.bodies.some(b=>b.source?.sketchId===id))throw Error("Remove dependent bodies before deleting this sketch.");
+ if(!d.sketches.some(s=>s.id===id)&&!d.bodies.some(b=>b.id===id))throw Error("Document item missing.");
+ return readMultiStudio({...d,sketches:d.sketches.filter(s=>s.id!==id),bodies:d.bodies.filter(b=>b.id!==id)});
+}
+export function verifyStudioBody(d:MultiStudio,id:string){
+ const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
+ if(linkedBodyStatus(d,b)==="stale")throw Error("Regenerate the stale linked body before export.");
+ return verifiedCadExport(b.part);
+}

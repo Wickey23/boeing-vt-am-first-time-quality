@@ -14,7 +14,7 @@ test("Part Studio exposes functional feature commands and collapsible docks",asy
  await page.getByRole("button",{name:"Toggle feature or instance tree"}).click();await expect(tree).toBeHidden();
  await page.getByRole("button",{name:"Toggle feature or instance tree"}).click();await expect(tree).toBeVisible();
  await page.getByRole("button",{name:"Edit XY sketch"}).click();
- await expect(page.getByRole("region",{name:"Interactive XY sketch"})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Interactive XY sketch",exact:true})).toBeVisible();
  await page.getByRole("button",{name:"3D workspace"}).click();
  await expect(page.getByRole("region",{name:"CAD graphics viewport"})).toBeVisible();
 });

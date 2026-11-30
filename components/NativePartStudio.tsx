@@ -11,6 +11,7 @@ import CadFeatureActions from "./CadFeatureActions";
 import {FEATURE_TITLES as featureTitles,beginFeatureSession,featureSessionChanged,cancelFeatureSession,commitFeatureDraft,hasDraftChanges,type FeatureFocus,type FeatureSession} from "@/lib/cad-feature-session";
 import {CadDocumentHeader,CadDocumentTabs} from "./CadDocumentChrome";
 import {useRouter} from "next/navigation";
+import Link from "next/link";
 import {useAnalysis} from "@/components/AnalysisProvider";
 import {DEFAULT_CAD_PART,validateCadPart,cadPartFileName,readCadDocument,cadDocument,type CadPart} from "@/lib/native-cad-part";
 import {verifiedCadExport,type CadMeshVerification} from "@/lib/cad-mesh-verification";
@@ -185,7 +186,7 @@ export default function NativePartStudio(){
  }
  return <main className="cadDoc" tabIndex={0} aria-label="Part Studio workspace" onKeyDown={studioShortcut}>
   {contextValid&&contextActions&&<CadContextMenu title={context.kind==="workspace"?"Workspace commands":"Feature commands"} position={context.position} actions={contextActions} onClose={()=>setContext(null)}/>}
-  <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
+  <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}><Link href="/cad/multi" onClick={e=>{if(unsaved&&!window.confirm("Leave Part Studio with unsaved changes?"))e.preventDefault();}}>Multi-body workspace</Link></CadDocumentHeader>
   <CadPartCommandBar bindings={bindings}>
    <input ref={importInput} type="file" hidden accept=".json,application/json" aria-label="Open CAD document file" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void openDocument(f);}}/>
   </CadPartCommandBar>

@@ -6,7 +6,7 @@ import {addSketchEntities,arcEndpoints,createSketchEntities,deleteSketchEntity,E
 import {snapSketchPoint} from "@/lib/cad-sketch";
 import type {CadPart} from "@/lib/native-cad-part";
 
-export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints}:{sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
+export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints,applyLabel="Use sketch as base profile",persistenceNote="Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports."}:{applyLabel?:string;persistenceNote?:string;sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
  const [tool,setTool]=useState<EntityTool>("line"),[construction,setConstruction]=useState(false),[pending,setPending]=useState<SketchPoint2[]>([]),[selected,setSelected]=useState(""),[error,setError]=useState(""),[grid,setGrid]=useState(1),[span,setSpan]=useState(100);
  const scale=280/span,xy=(p:SketchPoint2)=>({x:150+p.x*scale,y:150-p.y*scale});
  const current=sketch.entities.find(e=>e.id===selected);
@@ -59,8 +59,8 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
   </div>}
   <CadSketchConstraints sketch={sketch} constraints={constraints} onConstraints={onConstraints} onSolve={onSketch}/>
   <p role="status">{sketch.entities.length} entities · {profileError||"One valid solid profile"}</p>
-  <button type="button" disabled={!!profileError} onClick={()=>handle(()=>{if(constraints.length&&!constraintsSatisfied(sketch,constraints))throw Error("Solve the current constraints before transferring the profile.");onApply(sketchToProfile(sketch));})}>Use sketch as base profile</button>
-  <small>Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports.</small>
+  <button type="button" disabled={!!profileError} onClick={()=>handle(()=>{if(constraints.length&&!constraintsSatisfied(sketch,constraints))throw Error("Solve the current constraints before transferring the profile.");onApply(sketchToProfile(sketch));})}>{applyLabel}</button>
+  <small>{persistenceNote}</small>
   {error&&<p role="alert">{error}</p>}
  </div>;
 }
