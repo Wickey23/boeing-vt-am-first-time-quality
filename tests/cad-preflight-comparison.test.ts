@@ -16,7 +16,7 @@ test("envelope findings and build height delta track committed geometry",async()
  const result=await compareCadPreflight(DEFAULT_CAD_PART,{...DEFAULT_CAD_PART,depthMm:12},settings);
  assert.equal(result.delta.buildHeightMm,4);
  assert.ok(result.addedFindingCodes.includes("ENVELOPE_FIT"));
- assert.equal(result.delta.peakSectionAreaMm2,0);
+ assert.ok(result.delta.peakSectionAreaMm2!==null&&Math.abs(result.delta.peakSectionAreaMm2)<1e-9);
  assert.deepEqual(result.settings,settings);
 });
 test("layer fallback prevents direct comparison of differently resolved section peaks",async()=>{

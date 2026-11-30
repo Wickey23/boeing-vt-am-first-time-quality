@@ -7,7 +7,7 @@
  * grouping and discretized effective beam radius change with mesh resolution.
  * It must never be described as demonstrated mesh convergence.
  */
-import {simulateMovingSource,type MovingInputs} from "./lpbf-moving-source";
+import {simulateMovingSource,MOVING_SOURCE_VERSION,IMPORTED_MOVING_SOURCE_VERSION,GENERATED_MOVING_SOURCE_VERSION,type MovingInputs} from "./lpbf-moving-source";
 import type {LpbfResult} from "./lpbf-transient";
 import type {ScanPlan} from "./lpbf-scan-plan";
 export const SENSITIVITY_VERSION="lpbf-numerical-sensitivity-0.1";
@@ -30,6 +30,7 @@ export type SensitivityStudy={
 export function compareLpbfRuns(
  baseline:LpbfResult,candidate:LpbfResult,caseName:string
 ):SensitivityMetric{
+ if(baseline.engine!==candidate.engine)throw Error("Sensitivity runs use different thermal engines.");
  if(!baseline.frames.length||!candidate.frames.length)
   throw Error("Sensitivity comparison requires completed temperature fields.");
  const b=baseline.frames[baseline.frames.length-1],c=candidate.frames[candidate.frames.length-1];
@@ -61,7 +62,8 @@ export function runLpbfSensitivity(
  baseline:LpbfResult,scanPlan:ScanPlan|undefined,
  onStage?:(stage:"time-step"|"spatial",completed:number,total:number)=>void
 ):SensitivityStudy{
- if(baseline.engine!==(scanPlan?"lpbf-imported-enthalpy-0.1":"lpbf-raster-enthalpy-0.1"))
+ const generated=!!scanPlan&&baseline.engine===GENERATED_MOVING_SOURCE_VERSION;
+ if(baseline.engine!==(scanPlan?(generated?GENERATED_MOVING_SOURCE_VERSION:IMPORTED_MOVING_SOURCE_VERSION):MOVING_SOURCE_VERSION))
   throw Error("Baseline engine does not match approved thermal mode.");
  if(JSON.stringify(baseline.inputs)!==JSON.stringify(input))
   throw Error("Sensitivity baseline inputs differ from current inputs. Rerun the approved study.");
@@ -72,7 +74,7 @@ export function runLpbfSensitivity(
  const baseFinal=baseline.frames.at(-1);
  if(!baseFinal)throw Error("No baseline frame to compare.");
  const finerTime=simulateMovingSource(buffer,unitScale,input,
-  (done,total)=>onStage?.("time-step",done,total),scanPlan,.5);
+  (done,total)=>onStage?.("time-step",done,total),scanPlan,.5,undefined,generated?"generated-voxel":"imported");
  const temporal=compareLpbfRuns(baseline,finerTime,"time-step");
  let spatial:SensitivityMetric|undefined,spatialSkippedReason:string|undefined;
  if(scanPlan){

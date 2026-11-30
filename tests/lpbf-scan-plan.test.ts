@@ -52,7 +52,7 @@ test("Explicit bounded laser-on and laser-off travel controls real coupled energ
  const input={...MOVING_DEMO_INPUTS,resolution:6,absorbedFraction:.15,plateTemperatureC:25,ambientTemperatureC:25};
  const checked=validateScanPlan(plan,n,{minX:-1,maxX:1,minY:-1,maxY:1});
  const result=simulateMovingSource(geometry,1,input,undefined,plan);
- assert.equal(result.engine,"lpbf-imported-enthalpy-0.1");
+ assert.equal(result.engine,"lpbf-imported-enthalpy-0.2");
  assert.equal(result.scanPlan?.sha256,digest);
  assert.equal(result.scanPlan?.segmentCount,n*2);
  assert.ok(Math.abs(result.summary.absorbedEnergyJ-input.absorbedFraction*checked.laserCommandEnergyJ)<1e-7);

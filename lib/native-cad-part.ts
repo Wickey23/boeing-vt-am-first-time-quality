@@ -1,4 +1,4 @@
-import {Shape,Path,ExtrudeGeometry,Mesh,MeshBasicMaterial} from "three";
+import {Vector2,Mesh,MeshBasicMaterial} from "three";
 import {STLExporter} from "three/examples/jsm/exporters/STLExporter.js";
 
 import {sweepGeometry,sweepMetrics,validateSweep,type CadSweep} from "./cad-sweep";
@@ -83,21 +83,17 @@ export function validateCadPart(value:unknown):CadPart{
  return {...p,...(p.corner!==undefined?{corner}:{}),...(p.suppressedIds!==undefined?{suppressedIds:[...suppression]}:{}),...(p.patterns!==undefined?{patterns:p.patterns.map(x=>({...x}))}:{}),...(p.surfaceFeatures!==undefined?{surfaceFeatures:features.map(f=>({...f}))}:{}),...(vertices?{vertices}:{}),...(p.holes!==undefined?{holes:holes.map(h=>({id:h.id,xMm:h.xMm,yMm:h.yMm,diameterMm:h.diameterMm}))}:{})};
 }
 export function cadPartStl(value:CadPart):string{
- const original=activeCadDefinition(validateCadPart(value)),p={...original,...expandCadPatterns(original)},shape=new Shape();
- if(p.profile==="rectangle"){
-  const points=rectangleCornerOutline(p.widthMm,p.lengthMm,p.corner);
-  shape.moveTo(points[0].xMm,points[0].yMm);for(const point of points.slice(1))shape.lineTo(point.xMm,point.yMm);shape.closePath();
- }else if(p.profile==="polygon"){
-  const points=p.vertices!;shape.moveTo(points[0].xMm,points[0].yMm);for(const point of points.slice(1))shape.lineTo(point.xMm,point.yMm);shape.closePath();
- }else{shape.absarc(0,0,p.diameterMm/2,0,Math.PI*2,false);shape.closePath();}
- if(p.holeDiameterMm>0){
-  const hole=new Path();hole.absarc(0,0,p.holeDiameterMm/2,0,Math.PI*2,true);hole.closePath();shape.holes.push(hole);
- }
- for(const feature of p.holes??[]){
-  const hole=new Path();hole.absarc(feature.xMm,feature.yMm,feature.diameterMm/2,0,Math.PI*2,true);hole.closePath();shape.holes.push(hole);
- }
- const rings=shape.extractPoints(32);
- const geometry=p.profile==="sweep"?sweepGeometry(p.sweep):p.profile==="loft"?loftGeometry(p.loft):p.profile==="revolve"?revolveGeometry(p.vertices):p.surfaceFeatures?.length?surfaceFeatureGeometry(rings.shape,rings.holes,p.depthMm,p.surfaceFeatures):new ExtrudeGeometry(shape,{depth:p.depthMm,steps:1,bevelEnabled:false,curveSegments:32});
+ const original=activeCadDefinition(validateCadPart(value)),p={...original,...expandCadPatterns(original)};
+ // Sample each circular ring once, without a duplicate 2π endpoint. The cap and wall
+ // must share the exact same vertices; near-duplicate closure points collapse in float32 STL.
+ const circle=(x:number,y:number,r:number)=>Array.from({length:64},(_,i)=>{
+  const a=i*Math.PI*2/64,c=Math.cos(a),s=Math.sin(a);
+  return new Vector2(x+r*(Math.abs(c)<1e-14?0:c),y+r*(Math.abs(s)<1e-14?0:s));
+ });
+ const outline=p.profile==="rectangle"?rectangleCornerOutline(p.widthMm,p.lengthMm,p.corner).map(q=>new Vector2(q.xMm,q.yMm)):
+  p.profile==="polygon"?p.vertices!.map(q=>new Vector2(q.xMm,q.yMm)):circle(0,0,p.diameterMm/2);
+ const holes=[...(p.holeDiameterMm>0?[circle(0,0,p.holeDiameterMm/2)]:[]),...(p.holes??[]).map(h=>circle(h.xMm,h.yMm,h.diameterMm/2))];
+ const geometry=p.profile==="sweep"?sweepGeometry(p.sweep):p.profile==="loft"?loftGeometry(p.loft):p.profile==="revolve"?revolveGeometry(p.vertices):surfaceFeatureGeometry(outline,holes,p.depthMm,p.surfaceFeatures??[]);
  const material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
  try{
   mesh.updateMatrixWorld(true);

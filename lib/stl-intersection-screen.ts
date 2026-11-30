@@ -28,9 +28,18 @@ export function screenTriangleIntersections(triangles:readonly AuditTriangle[],m
  const result=(status:IntersectionScreen["status"],pair?:[number,number]):IntersectionScreen=>({status,testedPairs,sweepPairs,pair,toleranceMm});
  if(triangles.length>100000)return result("budget-exceeded");
  const bounds=triangles.map((t,i)=>({i,lo:[0,1,2].map(d=>Math.min(...t.points.map(p=>p[d]))),hi:[0,1,2].map(d=>Math.max(...t.points.map(p=>p[d])))}));
- // Choose the largest overall extent to reduce overlap of active intervals.
- const spread=[0,1,2].map(d=>bounds.reduce((v,b)=>Math.max(v,b.hi[d]),-Infinity)-bounds.reduce((v,b)=>Math.min(v,b.lo[d]),Infinity));
- const axis=spread.indexOf(Math.max(...spread));
+ // Count overlapping interval pairs on each axis with sorted endpoints. Choose
+ // the smallest candidate set; the same pair budget and full 3D narrow phase remain.
+ const cost=[0,1,2].map(d=>{
+  const starts=bounds.map(b=>b.lo[d]).sort((a,b)=>a-b),ends=bounds.map(b=>b.hi[d]).sort((a,b)=>a-b);
+  let expired=0,total=0;
+  for(let i=0;i<starts.length;i++){
+   while(expired<ends.length&&ends[expired]+toleranceMm<starts[i])expired++;
+   total+=i-expired;
+  }
+  return total;
+ });
+ const axis=cost.indexOf(Math.min(...cost));
  bounds.sort((a,b)=>a.lo[axis]-b.lo[axis]||a.i-b.i);
  for(let i=0;i<bounds.length;i++){
   const a=bounds[i];
