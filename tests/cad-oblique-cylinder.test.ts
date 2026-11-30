@@ -11,10 +11,10 @@ test("oblique stepped cylinders retain true occupied-cell world bounds",()=>{
  close(p.expectedVolumeMm3,14*Math.PI);
  for(const [i,q] of [[-1.6,-2,-1.2],[3.8,2,4.6]].entries())q.forEach((v,j)=>close(p.expectedBounds[i][j],v));
 });
-test("reversed coaxial direction canonicalizes, off-axis and non-unit inputs rejected",()=>{
+test("reversed coaxial direction canonicalizes, nonparallel and non-unit inputs rejected",()=>{
  const a=cyl("a",[0,0,0],2,4),b=cyl("b",[3,0,4],1,6,[-.6,0,-.8]);
  const p=analyzeBooleanChain([a,b,{id:"r",kind:"subtract",target:"a",tool:"b"}],"r");close(p.expectedVolumeMm3,12*Math.PI);
- assert.throws(()=>analyzeBooleanChain([a,cyl("b",[0,1,0],1,4),{id:"r",kind:"union",target:"a",tool:"b"}],"r"),/coaxial/);
+ assert.throws(()=>analyzeBooleanChain([a,cyl("b",[0,1,0],1,4,[0,0,1]),{id:"r",kind:"union",target:"a",tool:"b"}],"r"),/parallel/);
  assert.throws(()=>readAxialCylinder(cyl("b",[0,0,0],1,4,[1,1,0]).cylinder),/unit vector/);
  assert.throws(()=>analyzeBooleanChain([{id:"a",kind:"box",box:{kind:"box",min:[-5,-5,-5],max:[5,5,5]}},b,{id:"r",kind:"union",target:"a",tool:"b"}],"r"),/principal-axis/);
 });

@@ -17,6 +17,8 @@ from OCP.TopAbs import TopAbs_SOLID
 root = Path("precision-qualification")
 report = json.loads((root / "report.json").read_text())
 expected = {
+    "parallel-cylinder-lens": (4*(8*math.pi/3-2*math.sqrt(3)), [0,-math.sqrt(3),0,2,math.sqrt(3),4]),
+    "parallel-cylinder-union": (32*math.pi-4*(8*math.pi/3-2*math.sqrt(3)), [-2,-2,0,4,2,4]),
     "oblique-coaxial-cut": (12*math.pi, [-1.6,-2,-1.2,4,2,4.4]),
     "oblique-coaxial-union": (14*math.pi, [-1.6,-2,-1.2,3.8,2,4.6]),
     "oriented-x-intersection": (16*(math.sqrt(2)-1), [-1,-1,-1,1,1,1]),

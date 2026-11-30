@@ -3,6 +3,7 @@ import {primitiveForBody,readAxialCylinder,readRotatedBox,readOrientedBox,type O
 import {analyzeOrientedStages} from "./cad-oriented-boolean";
 import {analyzeRotatedStages} from "./cad-rotated-boolean";
 import {analyzeMixedStages} from "./cad-mixed-boolean";
+import {analyzeParallelStages,isCoaxial} from "./cad-parallel-cylinder-boolean";
 import {analyzeCoaxialStages} from "./cad-coaxial-boolean";
 import type {Point3} from "./cad-precision-kernel";
 import type {MultiStudio} from "./cad-multi-studio";
@@ -60,7 +61,8 @@ export function analyzeBooleanChain(raw:unknown,root:string):ChainPlan{
  if(cylinders.length){
   const boxCount=nodes.filter(n=>n.kind==="box").length;
   if(boxCount&&cylinders.some(n=>n.kind==="cylinder"&&!n.cylinder.direction.includes(1)))throw Error("Mixed rectangular/cylindrical chains require principal-axis cylinders.");
-  const stages=boxCount?analyzeMixedStages(ordinary):analyzeCoaxialStages(ordinary.filter((n):n is Exclude<typeof n,{kind:"box"}>=>n.kind!=="box"));
+  const radial=ordinary.filter((n):n is Exclude<typeof n,{kind:"box"}>=>n.kind!=="box");
+  const stages=boxCount?analyzeMixedStages(ordinary):isCoaxial(radial)?analyzeCoaxialStages(radial):analyzeParallelStages(radial);
   return {nodes,root,stages,...stages[root],operationCount:nodes.length-cylinders.length-boxCount,curved:true};
  }
  const boxes=nodes.filter((n):n is Extract<Node,{kind:"box"}>=>n.kind==="box");
