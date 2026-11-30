@@ -18,8 +18,8 @@ export function constraintEntityIds(c:Constraint):string[]{
   case "horizontal":case "vertical":case "length":return [c.line];
   case "radius":return [c.entity];
   case "fixed":return [c.a.id];
-  case "coincident":return [c.a.id,c.b.id];
-  case "parallel":case "perpendicular":case "equal":return [c.a,c.b];
+  case "coincident":case "distance":return [c.a.id,c.b.id];
+  case "parallel":case "perpendicular":case "equal":case "concentric":case "equal-radius":case "tangent":case "angle":return [c.a,c.b];
  }
 }
 export function requireUnconstrained(ids:readonly string[],constraints:readonly Constraint[]){

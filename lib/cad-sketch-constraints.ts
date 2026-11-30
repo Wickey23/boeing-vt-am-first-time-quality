@@ -6,7 +6,9 @@ export type Constraint=
  {id:string;kind:"radius";entity:string;value:number}|
  {id:string;kind:"coincident";a:PointRef;b:PointRef}|
  {id:string;kind:"fixed";a:PointRef;value:SketchPoint2}|
- {id:string;kind:"parallel"|"perpendicular"|"equal";a:string;b:string};
+ {id:string;kind:"parallel"|"perpendicular"|"equal"|"concentric"|"equal-radius"|"tangent";a:string;b:string}|
+ {id:string;kind:"angle";a:string;b:string;value:number}|
+ {id:string;kind:"distance";a:PointRef;b:PointRef;value:number};
 export const MAX_CONSTRAINTS=64;
 const TOL=1e-6;
 type Line=Extract<SketchEntity,{kind:"line"}>;
@@ -35,6 +37,15 @@ export function solveSketchConstraints(source:SketchDocument,constraints:readonl
    assign(l.a,{x:cx-x/2,y:cy-y/2});assign(l.b,{x:cx+x/2,y:cy+y/2});
   };
   const numeric=(v:number)=>{if(!Number.isFinite(v)||v<.05||v>2000)throw Error("Invalid dimensional constraint.");return v;};
+  const angleValue=(v:number)=>{if(!Number.isFinite(v)||v<=-180||v>180)throw Error("Directed angle must be greater than -180 and at most 180 degrees.");return v*Math.PI/180;};
+  const angularError=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  const distinct=(a:string,b:string)=>{if(a===b)throw Error("Choose two distinct entities.");};
+  const tangentData=(a:string,b:string)=>{
+   distinct(a,b);
+   const l=line(a),q=curve(b);if(q.kind!=="circle")throw Error("Tangency currently requires a line and a full circle.");
+   const d=direction(l),dx=q.center.x-l.a.x,dy=q.center.y-l.a.y;
+   return {l,q,d,along:dx*d.x+dy*d.y,signed:-dx*d.y+dy*d.x};
+  };
   const residual=(c:Constraint):number=>{
    switch(c.kind){
     case "horizontal":{const l=line(c.line);return Math.abs(l.b.y-l.a.y);}
@@ -43,6 +54,13 @@ export function solveSketchConstraints(source:SketchDocument,constraints:readonl
     case "radius":return Math.abs(curve(c.entity).radius-numeric(c.value));
     case "coincident":return mag(point(c.a),point(c.b));
     case "fixed":if(!Number.isFinite(c.value.x)||!Number.isFinite(c.value.y))throw Error("Invalid fixed point.");return mag(point(c.a),c.value);
+    case "concentric":case "equal-radius":{
+     distinct(c.a,c.b);const a=curve(c.a),b=curve(c.b);
+     return c.kind==="concentric"?mag(a.center,b.center):Math.abs(a.radius-b.radius);
+    }
+    case "distance":{const a=point(c.a),b=point(c.b);if(a===b)throw Error("Distance requires distinct points.");return Math.abs(mag(a,b)-numeric(c.value));}
+    case "angle":{distinct(c.a,c.b);const a=direction(line(c.a)),b=direction(line(c.b));return angularError(Math.atan2(b.y,b.x)-Math.atan2(a.y,a.x),angleValue(c.value));}
+    case "tangent":{const t=tangentData(c.a,c.b);return Math.max(Math.abs(Math.abs(t.signed)-t.q.radius),Math.max(0,-t.along,t.along-t.d.length));}
     case "equal":case "parallel":case "perpendicular":{
      if(c.a===c.b)throw Error("Select two distinct lines.");
      const a=direction(line(c.a)),b=direction(line(c.b));
@@ -58,6 +76,15 @@ export function solveSketchConstraints(source:SketchDocument,constraints:readonl
     case "radius":curve(c.entity).radius=numeric(c.value);break;
     case "coincident":{const a=point(c.a),b=point(c.b),p={x:(a.x+b.x)/2,y:(a.y+b.y)/2};assign(a,p);assign(b,p);break;}
     case "fixed":assign(point(c.a),c.value);break;
+    case "concentric":{const a=curve(c.a),b=curve(c.b),p={x:(a.center.x+b.center.x)/2,y:(a.center.y+b.center.y)/2};assign(a.center,p);assign(b.center,p);break;}
+    case "equal-radius":{const a=curve(c.a),b=curve(c.b),radius=(a.radius+b.radius)/2;a.radius=b.radius=radius;break;}
+    case "distance":{
+     const a=point(c.a),b=point(c.b),n=mag(a,b),v=numeric(c.value),dx=n>1e-12?(b.x-a.x)/n:1,dy=n>1e-12?(b.y-a.y)/n:0,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+     assign(a,{x:mx-dx*v/2,y:my-dy*v/2});assign(b,{x:mx+dx*v/2,y:my+dy*v/2});break;
+    }
+    case "angle":{const a=direction(line(c.a)),b=line(c.b),v=direction(b),theta=Math.atan2(a.y,a.x)+angleValue(c.value);setVector(b,Math.cos(theta)*v.length,Math.sin(theta)*v.length);break;}
+    case "tangent":{const {l,q,d,along,signed}=tangentData(c.a,c.b),t=Math.max(0,Math.min(d.length,along)),side=signed<0?-1:1;
+     assign(q.center,{x:l.a.x+d.x*t-d.y*q.radius*side,y:l.a.y+d.y*t+d.x*q.radius*side});break;}
     case "equal":{const a=line(c.a),b=line(c.b),u=direction(a),v=direction(b),n=(u.length+v.length)/2;setVector(a,u.x*n,u.y*n);setVector(b,v.x*n,v.y*n);break;}
     case "parallel":case "perpendicular":{
      const u=direction(line(c.a)),b=line(c.b),v=direction(b);
@@ -73,8 +100,8 @@ export function solveSketchConstraints(source:SketchDocument,constraints:readonl
     // Exact endpoint identity is needed by the legacy polygon bridge. Snap only explicitly coincident points.
     // Recheck every constraint after the exact snap, and validate all geometry before publication.
     const groups:SketchPoint2[][]=[];
-    for(const c of constraints)if(c.kind==="coincident"){
-     const a=point(c.a),b=point(c.b),joined=groups.filter(g=>g.includes(a)||g.includes(b));
+    for(const c of constraints)if(c.kind==="coincident"||c.kind==="concentric"){
+     const a=c.kind==="coincident"?point(c.a):curve(c.a).center,b=c.kind==="coincident"?point(c.b):curve(c.b).center,joined=groups.filter(g=>g.includes(a)||g.includes(b));
      for(const g of joined)groups.splice(groups.indexOf(g),1);
      groups.push([...new Set([a,b,...joined.flat()])]);
     }

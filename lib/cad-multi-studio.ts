@@ -21,8 +21,10 @@ function checkConstraints(value:unknown):Constraint[]{
    c.kind==="length"?idOk(c.line)&&dimension(c.value):
    c.kind==="radius"?idOk(c.entity)&&dimension(c.value):
    c.kind==="coincident"?point(c.a)&&point(c.b):
+   c.kind==="distance"?point(c.a)&&point(c.b)&&dimension(c.value):
+   c.kind==="angle"?idOk(c.a)&&idOk(c.b)&&typeof c.value==="number"&&Number.isFinite(c.value)&&c.value> -180&&c.value<=180:
    c.kind==="fixed"?point(c.a)&&c.value&&[c.value.x,c.value.y].every(Number.isFinite):
-   ["parallel","perpendicular","equal"].includes(c.kind)?idOk(c.a)&&idOk(c.b):false;
+   ["parallel","perpendicular","equal","concentric","equal-radius","tangent"].includes(c.kind)?idOk(c.a)&&idOk(c.b):false;
   if(!valid)throw Error("Invalid constraint definition.");
  }
  return structuredClone(value);

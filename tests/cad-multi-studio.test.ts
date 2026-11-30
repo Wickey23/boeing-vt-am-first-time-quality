@@ -30,3 +30,10 @@ test("invalid sketch cannot create or overwrite a body",()=>{
  assert.throws(()=>addNamedSketch(d,"s","Duplicate"),/Duplicate/);
  assert.equal(d.bodies.length,0);
 });
+
+test("advanced sketch constraints round-trip in a named sketch",()=>{
+ let d=addNamedSketch(EMPTY_MULTI,"s","Named sketch");d=updateNamedSketch(d,"s",circle(5),[]);
+ const geometry={...d.sketches[0].geometry,entities:[...d.sketches[0].geometry.entities,{id:"c2",kind:"circle" as const,construction:true,center:{x:0,y:0},radius:5}]};
+ d=updateNamedSketch(d,"s",geometry,[{id:"k",kind:"concentric",a:"c",b:"c2"},{id:"r",kind:"equal-radius",a:"c",b:"c2"}]);
+ assert.deepEqual(readMultiStudio(JSON.parse(JSON.stringify(d))).sketches[0].constraints,d.sketches[0].constraints);
+});
