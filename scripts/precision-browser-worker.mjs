@@ -32,6 +32,7 @@ self.onmessage=async({data})=>{
    try{solidCount=solids.length;}finally{for(const solid of solids)if(solid!==imported)solid.delete();}
    if(solidCount!==1||!Number.isFinite(reimportedVolumeMm3)||Math.abs(reimportedVolumeMm3-plan.nominalVolumeMm3)/plan.nominalVolumeMm3>PRECISION_VOLUME_TOLERANCE)throw Error("Browser STEP round-trip verification failed.");
   }finally{imported.delete();}
-  self.postMessage({id,type:"result",volumeMm3:result.volumeMm3,reimportedVolumeMm3,solidCount,operationCount:result.operationCount,stepBytes:result.step.size});
+  const evidence={id,type:"result",volumeMm3:result.volumeMm3,reimportedVolumeMm3,solidCount,operationCount:result.operationCount,stepBytes:result.step.size};
+  if(data.includeStep===true){const bytes=await result.step.arrayBuffer();self.postMessage({...evidence,bytes},[bytes]);}else self.postMessage(evidence);
  }catch(e){self.postMessage({id,type:"error",message:e instanceof Error?e.message:"Precision runtime failed."});}
 };
