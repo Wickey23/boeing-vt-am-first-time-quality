@@ -1,0 +1,61 @@
+name: FreeShape desktop runtime qualification
+on:
+  pull_request:
+    paths:
+      - "runtime/freeshape/**"
+      - "external/FreeShape"
+      - ".gitmodules"
+      - ".github/workflows/freeshape-runtime.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build and start local desktop
+        env:
+          FREESHAPE_VNC_PASSWORD: "CItest27"
+          FREESHAPE_DEMO: "1"
+        run: docker compose -f runtime/freeshape/compose.yml up --build -d --wait --wait-timeout 240
+      - name: Validate browser connection and CAD window
+        env:
+          FREESHAPE_VNC_PASSWORD: "CItest27"
+        run: |
+          python runtime/freeshape/smoke.py
+          docker compose -f runtime/freeshape/compose.yml exec -T freeshape /usr/local/bin/health-freeshape
+      - name: Runtime logs
+        if: always()
+        env:
+          FREESHAPE_VNC_PASSWORD: "CItest27"
+        run: docker compose -f runtime/freeshape/compose.yml logs --no-color
+      - name: Stop runtime
+        if: always()
+        env:
+          FREESHAPE_VNC_PASSWORD: "CItest27"
+        run: docker compose -f runtime/freeshape/compose.yml down -v
+  hosted-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FREESHAPE_VNC_PASSWORD: "CItest27"
+      FREESHAPE_GATEWAY_PASSWORD: "CI-only-test-gateway-password"
+      FREESHAPE_PUBLIC_ORIGIN: "https://cad.example.test"
+      FREESHAPE_DEMO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build hosted runtime and verify access controls
+        run: |
+          docker compose -f runtime/freeshape/compose.hosted.yml up --build -d --wait --wait-timeout 240
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6081/healthz && break; sleep 1; done
+          python runtime/freeshape/gateway-smoke.py
+      - name: Runtime logs
+        if: always()
+        run: docker compose -f runtime/freeshape/compose.hosted.yml logs --no-color
+      - name: Stop runtime
+        if: always()
+        run: docker compose -f runtime/freeshape/compose.hosted.yml down -v
