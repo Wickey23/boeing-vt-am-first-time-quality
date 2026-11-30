@@ -1,0 +1,24 @@
+services:
+  freeshape:
+    build:
+      context: ../..
+      dockerfile: runtime/freeshape/Dockerfile.hosted
+    init: true
+    environment:
+      FREESHAPE_HOSTED: "1"
+      PORT: "8080"
+      FREESHAPE_PUBLIC_ORIGIN: ${FREESHAPE_PUBLIC_ORIGIN:?Set exact HTTPS origin}
+      FREESHAPE_GATEWAY_PASSWORD: ${FREESHAPE_GATEWAY_PASSWORD:?Set private gateway password}
+      FREESHAPE_VNC_PASSWORD: ${FREESHAPE_VNC_PASSWORD:?Set eight-character VNC password}
+      FREESHAPE_DEMO: ${FREESHAPE_DEMO:-0}
+    ports:
+      - "127.0.0.1:6081:8080"
+    volumes:
+      - freeshape-hosted-workspace:/workspace
+    shm_size: "512mb"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  freeshape-hosted-workspace:

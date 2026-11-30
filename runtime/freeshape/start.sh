@@ -36,7 +36,17 @@ pids+=("$app_pid")
 printf '%s\n' "$app_pid" >/tmp/freeshape-app.pid
 x11vnc -display "$DISPLAY" -auth "$XAUTHORITY" -localhost -rfbport 5900 -rfbauth "$runtime/vnc-pass" -forever -shared -noxdamage -quiet &
 pids+=("$!")
-websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 &
-pids+=("$!")
+if [[ "${FREESHAPE_HOSTED:-0}" == "1" ]]; then
+  websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900 &
+  pids+=("$!")
+  # Wait for the actual application and local noVNC endpoint before opening ingress.
+  for _ in $(seq 1 120); do /usr/local/bin/health-freeshape && break; sleep 1; done
+  /usr/local/bin/health-freeshape
+  python /usr/local/bin/freeshape-gateway.py &
+  pids+=("$!")
+else
+  websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 &
+  pids+=("$!")
+fi
 # The app and stream must remain alive together. Fail closed when one exits.
 wait -n "${pids[@]}"
