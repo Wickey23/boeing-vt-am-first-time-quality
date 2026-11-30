@@ -16,7 +16,7 @@ export interface ReplicadApi {
 }
 export function replicadKernel(api:ReplicadApi):PrecisionKernel<ReplicadBody>{
  return {
-  create:p=>p.kind==="box"?api.makeBox(p.min,p.max):api.makeCylinder(p.radiusMm,p.heightMm,p.origin,[0,0,1]),
+  create:p=>p.kind==="box"?api.makeBox(p.min,p.max):api.makeCylinder(p.radiusMm,p.heightMm,p.origin,p.direction??[0,0,1]),
   cut:(body,tool)=>body.cut(tool),
   fuse:(body,tool)=>body.fuse(tool),
   volume:body=>api.measureVolume(body),

@@ -26,7 +26,7 @@ self.onmessage=async({data})=>{
    await initialize();const chained=data.type==="boolean-chain",plan=chained?analyzeBooleanChain(data.plan.nodes,data.plan.root):booleanPlan(data.plan.kind,data.plan.a,data.plan.b),result=chained?buildBooleanChain(plan,replicadBooleanKernel(replicad)):buildBooleanStep(plan,replicadBooleanKernel(replicad));
    const imported=await replicad.importSTEP(result.step);
    let roundTrip,vertices,triangles;try{roundTrip={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,roundTrip);
-   const mesh=imported.mesh({tolerance:.01,angularTolerance:10});
+   const mesh=imported.mesh(chained&&plan.curved?{tolerance:.002,angularTolerance:.05}:{tolerance:.01,angularTolerance:10});
    if(mesh.vertices.length>270000||mesh.triangles.length>90000)throw Error("Boolean preview exceeds triangle budget.");
    vertices=Float64Array.from(mesh.vertices);triangles=Uint32Array.from(mesh.triangles);
    }finally{imported.delete();}

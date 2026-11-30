@@ -3,7 +3,7 @@ import {boundsOfPoints,type Axis3} from "./assembly-placement";
 import {checkBooleanEvidence,type BooleanPlan} from "./cad-precision-boolean";
 /** Accept only bounded indexed tessellation from the precision worker. Verify the
  * actual displayed float32 triangles, not just the STEP's analytic properties. */
-export function validateBooleanPreview(plan:Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">,vertices:unknown,triangles:unknown){
+export function validateBooleanPreview(plan:Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">&{curved?:boolean},vertices:unknown,triangles:unknown){
  if(!(Array.isArray(vertices)||vertices instanceof Float32Array||vertices instanceof Float64Array)||!(Array.isArray(triangles)||triangles instanceof Uint32Array||triangles instanceof Int32Array))throw Error("Invalid Boolean tessellation arrays.");
  if(vertices.length<12||vertices.length>270000||vertices.length%3||triangles.length<12||triangles.length>90000||triangles.length%3)throw Error("Boolean tessellation exceeds preview budget.");
  if(Array.from(vertices).some(v=>typeof v!=="number"||!Number.isFinite(v)||Math.abs(v)>3000))throw Error("Invalid Boolean preview vertex.");
@@ -14,7 +14,10 @@ export function validateBooleanPreview(plan:Pick<BooleanPlan,"expectedVolumeMm3"
   points.push([positions[i*3],positions[i*3+1],positions[i*3+2]]);
  }
  const bounds=boundsOfPoints(points);
- checkBooleanEvidence(plan,{volumeMm3:plan.expectedVolumeMm3,solidCount:1,bounds:[bounds.min,bounds.max]});
+ if(plan.curved){
+  // Tessellated curved extrema need not coincide with analytical extrema; retain a separate absolute mesh tolerance.
+  for(const [i,b] of [bounds.min,bounds.max].entries())if(b.some((v,j)=>Math.abs(v-plan.expectedBounds[i][j])>.02))throw Error("Curved preview bounds verification failed.");
+ }else checkBooleanEvidence(plan,{volumeMm3:plan.expectedVolumeMm3,solidCount:1,bounds:[bounds.min,bounds.max]});
  const lines=["solid boolean"];
  for(let i=0;i<points.length;i+=3){lines.push("facet normal 0 0 0","outer loop",...points.slice(i,i+3).map(p=>"vertex "+p.join(" ")),"endloop","endfacet");}
  lines.push("endsolid boolean");

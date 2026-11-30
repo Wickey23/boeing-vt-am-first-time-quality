@@ -1,9 +1,11 @@
-import {bodyBox,readBox,checkBooleanEvidence,type Box,type BooleanKind,type BooleanPlan,type BooleanKernel} from "./cad-precision-boolean";
+import {readBox,checkBooleanEvidence,type Box,type BooleanKind,type BooleanPlan,type BooleanKernel} from "./cad-precision-boolean";
+import {primitiveForBody,readAxialCylinder,type AxialCylinder} from "./cad-boolean-primitives";
+import {analyzeCoaxialStages} from "./cad-coaxial-boolean";
 import type {Point3} from "./cad-precision-kernel";
 import type {MultiStudio} from "./cad-multi-studio";
-type Node={id:string;kind:"box";box:Box}|{id:string;kind:BooleanKind;target:string;tool:string};
+type Node={id:string;kind:"box";box:Box}|{id:string;kind:"cylinder";cylinder:AxialCylinder}|{id:string;kind:BooleanKind;target:string;tool:string};
 type Evidence=Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">;
-export type ChainPlan=Evidence&{nodes:Node[];root:string;stages:Record<string,Evidence>;operationCount:number};
+export type ChainPlan=Evidence&{nodes:Node[];root:string;stages:Record<string,Evidence>;operationCount:number;curved?:boolean};
 const ROOT="@result";
 export function planStudioChain(doc:MultiStudio,kind:BooleanKind,target:string,tool:string,editingId=""){
  const nodes:Node[]=[],visiting=new Set<string>(),done=new Set<string>();
@@ -12,7 +14,7 @@ export function planStudioChain(doc:MultiStudio,kind:BooleanKind,target:string,t
   if(done.has(id))return;
   if(id===ROOT)throw Error("Reserved operand ID.");
   const b=doc.bodies.find(b=>b.id===id);
-  if(b)nodes.push({id,kind:"box",box:bodyBox(doc,b)});
+  if(b){const p=primitiveForBody(doc,b);nodes.push(p.kind==="box"?{id,kind:"box",box:p}:{id,kind:"cylinder",cylinder:p});}
   else{
    const f=doc.booleans?.find(f=>f.id===id);if(!f)throw Error("Choose existing operands.");
    visiting.add(id);visit(f.target);visit(f.tool);visiting.delete(id);
@@ -32,10 +34,17 @@ export function analyzeBooleanChain(raw:unknown,root:string):ChainPlan{
  for(const n of raw){
   if(!n||typeof n.id!=="string"||!n.id||n.id.length>100||seen.has(n.id))throw Error("Invalid chain node ID.");
   if(n.kind==="box")nodes.push({id:n.id,kind:"box",box:readBox(n.box)});
+  else if(n.kind==="cylinder")nodes.push({id:n.id,kind:"cylinder",cylinder:readAxialCylinder(n.cylinder)});
   else{if(!["union","subtract","intersect"].includes(n.kind)||n.target===n.tool||!seen.has(n.target)||!seen.has(n.tool))throw Error("Chain operands must precede their operation.");nodes.push({id:n.id,kind:n.kind,target:n.target,tool:n.tool});}
   seen.add(n.id);
  }
- if(nodes.at(-1)?.id!==root||nodes.at(-1)?.kind==="box")throw Error("Invalid chain root.");
+ if(nodes.at(-1)?.id!==root||["box","cylinder"].includes(nodes.at(-1)?.kind??""))throw Error("Invalid chain root.");
+ const cylinders=nodes.filter(n=>n.kind==="cylinder");
+ if(cylinders.length){
+  if(nodes.some(n=>n.kind==="box"))throw Error("Mixed rectangular and cylindrical chains are not yet independently qualified.");
+  const stages=analyzeCoaxialStages(nodes.filter((n):n is Exclude<Node,{kind:"box"}>=>n.kind!=="box"));
+  return {nodes,root,stages,...stages[root],operationCount:nodes.length-cylinders.length,curved:true};
+ }
  const boxes=nodes.filter((n):n is Extract<Node,{kind:"box"}>=>n.kind==="box");
  if(boxes.length>12)throw Error("At most 12 source boxes.");
  const coords=[0,1,2].map(axis=>[...new Set(boxes.flatMap(n=>[n.box.min[axis],n.box.max[axis]]))].sort((a,b)=>a-b));
@@ -64,7 +73,7 @@ export function analyzeBooleanChain(raw:unknown,root:string):ChainPlan{
   const mask=new Uint8Array(total);
   if(n.kind==="box"){
    for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++)if([i,j,k].every((v,a)=>coords[a][v]>=n.box.min[a]&&coords[a][v+1]<=n.box.max[a]))mask[idx(i,j,k)]=1;
-  }else{
+  }else if(n.kind!=="cylinder"){
    const a=masks.get(n.target)!,b=masks.get(n.tool)!;let overlap=false;
    for(let i=0;i<total;i++){if(a[i]&&b[i])overlap=true;mask[i]=Number(n.kind==="union"?!!(a[i]||b[i]):n.kind==="subtract"?!!(a[i]&&!b[i]):!!(a[i]&&b[i]));}
    if(!overlap)throw Error("Operands must have positive volumetric overlap.");
@@ -80,10 +89,11 @@ export function buildBooleanChain<S>(input:ChainPlan,kernel:BooleanKernel<S>){
   for(const n of plan.nodes){
    let shape:S;
    if(n.kind==="box")shape=kernel.create(n.box);
+   else if(n.kind==="cylinder")shape=kernel.create(n.cylinder);
    else{const a=shapes.get(n.target)!,b=shapes.get(n.tool)!;shape=n.kind==="union"?kernel.fuse(a,b):n.kind==="subtract"?kernel.cut(a,b):kernel.intersect(a,b);}
    if(owned.includes(shape))throw Error("Boolean returned an already owned handle.");
    owned.push(shape);shapes.set(n.id,shape);inspect(n.id,shape);
-   if(n.kind!=="box"){inspect(n.target,shapes.get(n.target)!);inspect(n.tool,shapes.get(n.tool)!);}
+   if(n.kind!=="box"&&n.kind!=="cylinder"){inspect(n.target,shapes.get(n.target)!);inspect(n.tool,shapes.get(n.tool)!);}
   }
   const final=shapes.get(plan.root)!,evidence=inspect(plan.root,final),step=kernel.step(final);
   if(!(step instanceof Blob)||!step.size)throw Error("Missing Boolean STEP.");
