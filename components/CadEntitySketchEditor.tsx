@@ -10,7 +10,7 @@ import {addSketchEntities,arcEndpoints,approximateSketchEllipse,sketchToolPointC
 import {snapSketchPoint} from "@/lib/cad-sketch";
 import type {CadPart} from "@/lib/native-cad-part";
 
-export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints,applyLabel="Use sketch as base profile",persistenceNote="Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports."}:{applyLabel?:string;persistenceNote?:string;sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
+export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints,planeLabel="XY",applyLabel="Use sketch as base profile",persistenceNote="Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports."}:{planeLabel?:string;applyLabel?:string;persistenceNote?:string;sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
  const [tool,setTool]=useState<EntityTool|"select"|"drag">("line"),[construction,setConstruction]=useState(false),[pending,setPending]=useState<SketchPoint2[]>([]),[selected,setSelected]=useState(""),[error,setError]=useState(""),[grid,setGrid]=useState(1),[span,setSpan]=useState(100);
  const [dragPreview,setDragPreview]=useState<SketchDocument|null>(null),[dragStatus,setDragStatus]=useState("");
  const gesture=useRef<{pointer:number;source:SketchDocument;constraints:Constraint[];target:DragTarget;start:SketchPoint2;clientX:number;clientY:number;grid:number;moved:boolean}|null>(null);
@@ -38,7 +38,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply,constrain
  const activeEntity=renderedSketch.entities.find(e=>e.id===selected);
  function change(e:SketchEntity){handle(()=>{requireUnconstrained([e.id],constraints);onSketch(updateSketchEntity(sketch,e.id,e));});}
  return <div className="cadEntitySketch">
-  <div className="cadSelectionBar"><strong>Entity sketch · XY</strong>{(["select","drag","line","rectangle","circle","arc","three-point arc","ellipse","spline","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{if(gesture.current)cancelDrag();setTool(t);setPending([]);setError("");setDragStatus("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
+  <div className="cadSelectionBar"><strong>Entity sketch · {planeLabel}</strong>{(["select","drag","line","rectangle","circle","arc","three-point arc","ellipse","spline","point"] as const).map(t=><button type="button" key={t} aria-pressed={tool===t} onClick={()=>{if(gesture.current)cancelDrag();setTool(t);setPending([]);setError("");setDragStatus("");}}>{t[0].toUpperCase()+t.slice(1)}</button>)}
    <label><input type="checkbox" checked={construction} onChange={e=>{setConstruction(e.target.checked);setPending([]);}}/>Construction</label>
    <label>Grid (mm)<select value={grid} onChange={e=>{setGrid(Number(e.target.value));setPending([]);}}>{[.1,.5,1,5,10].map(n=><option key={n}>{n}</option>)}</select></label>
    <label>View width (mm)<select value={span} onChange={e=>{setSpan(Number(e.target.value));setPending([]);}}>{[25,50,100,200,500,1000,2000].map(n=><option key={n}>{n}</option>)}</select></label>

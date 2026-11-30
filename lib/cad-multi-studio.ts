@@ -1,9 +1,9 @@
 import {DEFAULT_CAD_PART,validateCadPart,type CadPart} from "./native-cad-part";
 import {validateSketch,sketchToProfile,sketchExtrusionDraft,EMPTY_SKETCH,type SketchDocument} from "./cad-sketch-entities";
 import {constraintsSatisfied,MAX_CONSTRAINTS,type Constraint} from "./cad-sketch-constraints";
-import {verifiedCadExport} from "./cad-mesh-verification";
-export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[]};
-export type StudioBody={id:string;part:CadPart;source?:{sketchId:string;revision:number}};
+import {readSketchReference,XY_REFERENCE,exportReferenceBody,type SketchReference} from "./cad-reference-plane";
+export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
+export type StudioBody={id:string;part:CadPart;reference?:SketchReference;source?:{sketchId:string;revision:number}};
 export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[]};
 export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
 const idOk=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=100;
@@ -34,12 +34,12 @@ export function readMultiStudio(value:unknown):MultiStudio{
  if(!d||d.schema!=="orientai.multi-studio.v1"||!nameOk(d.name)||!Array.isArray(d.sketches)||!Array.isArray(d.bodies)||d.sketches.length>16||d.bodies.length>12)throw Error("Invalid multi-body document or item limit exceeded.");
  const ids=new Set<string>();
  const addId=(id:string)=>{if(!idOk(id)||ids.has(id))throw Error("Duplicate or invalid document item ID.");ids.add(id);};
- const sketches=d.sketches.map(s=>{if(!s||!nameOk(s.name)||!revisionOk(s.revision))throw Error("Invalid named sketch.");addId(s.id);return {id:s.id,name:s.name,revision:s.revision,geometry:validateSketch(s.geometry),constraints:checkConstraints(s.constraints)};});
+ const sketches=d.sketches.map(s=>{if(!s||!nameOk(s.name)||!revisionOk(s.revision))throw Error("Invalid named sketch.");addId(s.id);return {id:s.id,name:s.name,revision:s.revision,geometry:validateSketch(s.geometry),constraints:checkConstraints(s.constraints),...(s.reference===undefined?{}:{reference:readSketchReference(s.reference)})};});
  const bodies=d.bodies.map(b=>{
   if(!b)throw Error("Invalid body.");addId(b.id);const part=validateCadPart(b.part);
-  const source=b.source;
-  if(source){const s=sketches.find(s=>s.id===source.sketchId);if(!s||!revisionOk(source.revision)||source.revision>s.revision)throw Error("Invalid body sketch dependency.");}
-  return {id:b.id,part,...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
+  const source=b.source,reference=b.reference===undefined?undefined:readSketchReference(b.reference);
+  if(source){const s=sketches.find(s=>s.id===source.sketchId);if(!s||!revisionOk(source.revision)||source.revision>s.revision)throw Error("Invalid body sketch dependency.");if(source.revision===s.revision&&JSON.stringify(reference??XY_REFERENCE)!==JSON.stringify(s.reference??XY_REFERENCE))throw Error("Current body reference does not match its sketch.");}
+  return {id:b.id,part,...(reference?{reference}:{}),...(source?{source:{sketchId:source.sketchId,revision:source.revision}}:{})};
  });
  return {schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies};
 }
@@ -47,6 +47,16 @@ export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{
 export function updateNamedSketch(d:MultiStudio,id:string,geometry:SketchDocument,constraints:Constraint[]):MultiStudio{
  if(!d.sketches.some(s=>s.id===id))throw Error("Sketch missing.");
  return readMultiStudio({...d,sketches:d.sketches.map(s=>s.id===id?{...s,geometry,constraints,revision:s.revision+1}:s)});
+}
+export function setNamedSketchReference(d:MultiStudio,id:string,reference:SketchReference):MultiStudio{
+ const s=d.sketches.find(x=>x.id===id);if(!s)throw Error("Sketch missing.");
+ const frame=readSketchReference(reference);
+ if(JSON.stringify(frame)===JSON.stringify(s.reference??XY_REFERENCE))return d;
+ return readMultiStudio({...d,sketches:d.sketches.map(x=>x.id===id?{...x,reference:frame,revision:x.revision+1}:x)});
+}
+export function renameNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{
+ if(!d.sketches.some(s=>s.id===id))throw Error("Sketch missing.");
+ return readMultiStudio({...d,sketches:d.sketches.map(s=>s.id===id?{...s,name}:s)});
 }
 export function linkedBodyStatus(d:MultiStudio,b:StudioBody):"independent"|"current"|"stale"{
  if(!b.source)return "independent";
@@ -59,15 +69,15 @@ function profile(s:NamedSketch){
 export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,sketchId?:string):MultiStudio{
  const s=sketchId?d.sketches.find(x=>x.id===sketchId):undefined;
  if(sketchId&&!s)throw Error("Sketch missing.");
- const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});verifiedCadExport(part);
- return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
+ const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,reference??XY_REFERENCE);
+ return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
 }
 export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number):MultiStudio{
  const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
  const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
  if(b.source&&!s)throw Error("Sketch missing.");
- const part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});verifiedCadExport(part);
- return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
+ const part=s?sketchExtrusionDraft({...b.part,name,depthMm},profile(s)):validateCadPart({...b.part,name,depthMm});const reference=s?s.reference:b.reference;exportReferenceBody(part,reference??XY_REFERENCE);
+ return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
 }
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
  if(d.bodies.some(b=>b.source?.sketchId===id))throw Error("Remove dependent bodies before deleting this sketch.");
@@ -77,5 +87,5 @@ export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
 export function verifyStudioBody(d:MultiStudio,id:string){
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
  if(linkedBodyStatus(d,b)==="stale")throw Error("Regenerate the stale linked body before export.");
- return verifiedCadExport(b.part);
+ return exportReferenceBody(b.part,b.reference??XY_REFERENCE);
 }
