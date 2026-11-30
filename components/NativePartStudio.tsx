@@ -2,7 +2,9 @@
 import {useEffect,useRef,useState,type MouseEvent,type KeyboardEvent} from "react";
 import CadContextMenu,{menuPosition,keyboardMenuPosition,type ContextPosition} from "./CadContextMenu";
 import {commandContextActions,featureContextActions,WORKSPACE_CONTEXT_COMMANDS,type FeatureMenuKind} from "@/lib/cad-context-menu";
-import type {PartCommandBindings} from "@/lib/cad-command-registry";
+import {runPartCommand,type PartCommandBindings} from "@/lib/cad-command-registry";
+import {matchCadShortcut,isCadCommandAction} from "@/lib/cad-shortcuts";
+import CadShortcutReference from "./CadShortcutReference";
 import {Box,SquarePen,ArrowUpFromLine,RotateCw,CircleDot,Layers,CornerUpRight,Undo2,Redo2,Save,FolderOpen,Download,Boxes,Activity,ListTree} from "lucide-react";
 import CadPartCommandBar from "./CadPartCommandBar";
 import CadFeatureActions from "./CadFeatureActions";
@@ -166,7 +168,22 @@ export default function NativePartStudio(){
    toggle:()=>{if(context.id&&!focus)toggleFeature(context.id);},
    remove:()=>{if(context.id&&!focus&&window.confirm("Delete this feature from the draft?"))deleteFeature(context.id);}
   }:undefined)):null;
- return <main className="cadDoc">
+ function studioShortcut(e:KeyboardEvent<HTMLElement>){
+  const target=e.target;
+  if(!(target instanceof Element)||!e.currentTarget.contains(target)||target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="menu"],[role="dialog"],[role="combobox"]')||document.querySelector('[role="menu"],[role="dialog"],dialog[open]'))return;
+  const shortcut=matchCadShortcut(e.nativeEvent,"studio");
+  if(!shortcut)return;
+  const action=shortcut.action;
+  if(action==="cancel-focus"){if(!featureSession)return;e.preventDefault();e.stopPropagation();cancelFocus();return;}
+  if(action==="search"){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input[aria-label="Search CAD commands"]')?.focus();return;}
+  if(action==="help"){e.preventDefault();const details=e.currentTarget.querySelector<HTMLDetailsElement>("#cad-shortcut-reference");if(details){setLeftOpen(true);details.open=true;requestAnimationFrame(()=>details.querySelector<HTMLInputElement>("input")?.focus());}return;}
+  if(isCadCommandAction(action)){
+   // Do not hijack native Enter/Space on a focused control; primary Enter is explicit.
+   if(bindings[action].disabled){if(shortcut.primary)e.preventDefault();return;}
+   e.preventDefault();e.stopPropagation();runPartCommand(action,bindings);
+  }
+ }
+ return <main className="cadDoc" tabIndex={0} aria-label="Part Studio workspace" onKeyDown={studioShortcut}>
   {contextValid&&contextActions&&<CadContextMenu title={context.kind==="workspace"?"Workspace commands":"Feature commands"} position={context.position} actions={contextActions} onClose={()=>setContext(null)}/>}
   <CadDocumentHeader name={current.name} kind="part" dirty={unsaved} leftOpen={leftOpen} rightOpen={rightOpen} onLeft={()=>setLeftOpen(v=>!v)} onRight={()=>setRightOpen(v=>!v)}/>
   <CadPartCommandBar bindings={bindings}>
@@ -180,6 +197,7 @@ export default function NativePartStudio(){
     {(draft.surfaceFeatures??[]).map((f,i)=><div className="cadTreeFeature" key={f.id}><button type="button" className="cadFeatureRow" {...contextEvents("surface",f.id)} onClick={()=>focusFeature("cad-surface")}><Layers size={14}/>{f.kind==="boss"?"Boss":"Pocket"} {i+1} · Ø{f.diameterMm} × {f.heightMm} mm</button><small>{featureStates[f.id]}</small> {featureToggle(f.id)}</div>)}
     {(draft.patterns??[]).map((p,i)=><div className="cadTreeFeature" key={p.id}><button type="button" className="cadFeatureRow" {...contextEvents("pattern",p.id)} onClick={()=>focusFeature("cad-patterns")}><Layers size={14}/>{p.kind==="linear"?"Linear":p.kind==="mirror"?"Mirror":"Circular"} pattern {i+1} · {p.count} instances</button><small>{featureStates[p.id]}</small> {featureToggle(p.id)}</div>)}
     <small>Revision {index+1} of {history.length}</small>
+    <CadShortcutReference bindings={bindings}/>
     <CadReferenceInspector key={documentScope} scope={String(documentScope)} history={history} index={index} draft={draft} dirty={dirty}/>
     <CadFeatureGraph key={JSON.stringify([documentScope,index,current])} part={current} dirty={dirty} onDraft={next=>{verifiedCadExport(next);closeFocus();setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Feature prefix loaded as draft. Regenerate to commit or discard to restore the full revision.");}}/>
     {process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION==="1"&&<CadPrecisionLab key={JSON.stringify([documentScope,index,current,dirty,meshResult?.part===current])} part={current} disabled={dirty||meshResult?.part!==current}/> }

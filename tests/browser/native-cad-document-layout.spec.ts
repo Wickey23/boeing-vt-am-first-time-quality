@@ -211,3 +211,28 @@ test("feature context menu suppresses a committed hole only in the draft",async(
  await expect(menu.getByRole("menuitem",{name:"Restore feature"})).toBeVisible();
  await page.keyboard.press("Escape");await expect(menu).toHaveCount(0);
 });
+
+test("studio shortcuts open tools without intercepting text input",async({page})=>{
+ await page.goto("/cad");
+ const studio=page.getByRole("main",{name:"Part Studio workspace"});
+ await studio.focus();await page.keyboard.press("h");
+ const props=page.getByRole("region",{name:"Feature properties"});
+ await expect(props.getByLabel("Centered hole diameter (mm)",{exact:true})).toBeVisible();
+ await studio.focus();await page.keyboard.press("Escape");
+ const name=props.getByLabel("Part name",{exact:true});
+ await name.fill("Test part");await name.press("h");
+ await expect(name).toHaveValue("Test parth");
+ await studio.focus();await page.keyboard.press("/");
+ await expect(page.getByRole("searchbox",{name:"Search CAD commands"})).toBeFocused();
+});
+test("shortcut reference and scoped mesh filters are usable by keyboard",async({page})=>{
+ await page.goto("/cad");
+ const studio=page.getByRole("main",{name:"Part Studio workspace"});
+ await studio.focus();await page.keyboard.press("Shift+/");
+ const search=page.getByRole("searchbox",{name:"Find shortcut"});
+ await expect(search).toBeFocused();await search.fill("regenerate");
+ await expect(page.getByText("Ctrl/Cmd + Enter",{exact:true})).toBeVisible();
+ const group=page.getByRole("group",{name:"Mesh selection controls"});
+ await group.focus();await page.keyboard.press("v");await page.keyboard.press("2");
+ await expect(group.getByRole("combobox",{name:"Selection filter"})).toHaveValue("edge");
+});

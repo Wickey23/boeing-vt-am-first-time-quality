@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {matchCadShortcut} from "@/lib/cad-shortcuts";
 import CadContextMenu,{menuPosition,keyboardMenuPosition,type ContextPosition} from "./CadContextMenu";
 import type {DimensionHandle,DimensionKey} from "@/lib/cad-dimension-handles";
 import dynamic from "next/dynamic";
@@ -16,7 +17,15 @@ export default function CadSelectionViewport({url,handles=[],onDimensionEdit}:{u
  const clear=()=>setSelection(s=>emptyMeshSelection(url,s.mode));
  return <>
   {menu&&enabled&&<CadContextMenu title="Mesh selection commands" position={menu} onClose={()=>setMenu(null)} actions={[{id:"clear",label:"Clear selection",disabled:!selection.picks.length,run:clear},{id:"exit",label:"Exit selection mode",run:()=>{setEnabled(false);clear();}}]}/>}
-  <div className="cadSelectionBar" role="group" aria-label="Mesh selection controls" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();clear();}}}>
+  <div className="cadSelectionBar" role="group" aria-label="Mesh selection controls" tabIndex={0} onKeyDown={e=>{
+   if(e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="menu"]'))return;
+   const shortcut=matchCadShortcut(e.nativeEvent,"selection");if(!shortcut||menu)return;
+   if(shortcut.action==="select-toggle"){e.preventDefault();e.stopPropagation();setEnabled(v=>!v);clear();return;}
+   if(!enabled)return;
+   e.preventDefault();e.stopPropagation();
+   if(shortcut.action==="select-clear")clear();
+   else {const mode=shortcut.action==="select-surface"?"surface":shortcut.action==="select-edge"?"edge":"vertex";setSelection(emptyMeshSelection(url,mode));}
+  }}>
    <button type="button" aria-pressed={enabled} onClick={()=>{setEnabled(v=>!v);clear();}}>Select geometry</button>
    <label>Selection filter <select aria-label="Selection filter" disabled={!enabled} value={selection.mode} onChange={e=>setSelection(emptyMeshSelection(url,e.target.value as MeshSnapMode))}>
     <option value="surface">Mesh triangles</option><option value="edge">Mesh edges</option><option value="vertex">Mesh vertices</option>
