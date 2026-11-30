@@ -1,0 +1,20 @@
+services:
+  freeshape:
+    build:
+      context: ../..
+      dockerfile: runtime/freeshape/Dockerfile
+    init: true
+    environment:
+      FREESHAPE_VNC_PASSWORD: ${FREESHAPE_VNC_PASSWORD:?Set an eight-character local VNC password}
+      FREESHAPE_DEMO: ${FREESHAPE_DEMO:-0}
+    ports:
+      - "127.0.0.1:6080:6080"
+    volumes:
+      - freeshape-workspace:/workspace
+    shm_size: "512mb"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  freeshape-workspace:

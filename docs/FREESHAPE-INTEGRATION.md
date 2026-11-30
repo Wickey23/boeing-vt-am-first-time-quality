@@ -16,3 +16,17 @@ Python >=3.10, desktop display/OpenGL and upstream dependencies required. Altern
 
 ## Qualification
 Run upstream test suite with its documented environment; verify save/reopen, constrained sketches, rebuild, Boolean, assemblies and STEP/STL export on target OS. Independently validate STL and dimensional units in ORIENTAI. No claim of full Onshape parity or certified aerospace geometry. For a future browser version, evaluate an isolated desktop streaming service or a web-native client to a separately deployed CAD service. No service deployment or dependency install is performed by this commit.
+
+## Local browser runtime prototype
+This is an independent single-user Linux desktop container running the pinned upstream app unchanged. Xvfb + Mesa provide its virtual display, x11vnc exposes the display only inside the container, and noVNC/websockify streams it to the browser. The host mapping is strictly 127.0.0.1. Run from the repository root after initializing the submodule, with Docker/Compose installed on an amd64 host:
+
+```sh
+export FREESHAPE_VNC_PASSWORD="<choose 8 alphanumeric characters>"
+docker compose -f runtime/freeshape/compose.yml up --build -d --wait --wait-timeout 240
+```
+
+For Windows PowerShell set `$env:FREESHAPE_VNC_PASSWORD` instead. Open http://127.0.0.1:6080/vnc.html and enter the password. With ORIENTAI running locally over HTTP, /cad/freeshape also offers an embedded desktop; the deployed website only offers a local-session link. The runtime health check requires a visible application window, and upstream --self-test must succeed before launch. The qualification workflow starts the bundled bracket document, validates the window and RFB-over-WebSocket handshake. It does not yet exercise every CAD tool in a browser.
+
+Save models and exported files in /workspace inside the desktop. The named Docker volume retains files when the container stops. Copy an exported STL to your machine using `docker compose -f runtime/freeshape/compose.yml cp freeshape:/workspace/part.stl ./part.stl`, then select it in ORIENTAI. Do not use `down -v` on a workspace containing files you need.
+
+Do not publish port 6080 or 5900 to the internet. VNC's eight-character password is only a local development safeguard. A hosted version needs an approved persistent compute host, HTTPS/WSS, strong per-user authentication and authorization, session isolation, resource quotas, lifecycle cleanup, storage/transfer controls, licensing approval and interactive performance qualification. The prototype does not provision any infrastructure or transfer Boeing data to a server. Docker is not available in the current editing environment; qualification is delegated to the explicit CI workflow and results must be inspected before claiming a working runtime.
