@@ -1,4 +1,5 @@
 "use client";
+import WorkspaceTour from "./WorkspaceTour";
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -23,7 +24,7 @@ export default function CadMultiStudio(){
  function addBody(sketchId?:string){const id=crypto.randomUUID();try{const next=addStudioBody(doc,id,"Body "+(doc.bodies.length+1),8,sketchId);setDoc(next);select(id,next);}catch(e){setError(e instanceof Error?e.message:"Body creation failed.");}}
  function download(name:string,text:string,mime:string){const u=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
  return <main className="cadMultiStudio">
-  <header className="cadMultiHeader"><div><Link href="/cad" onClick={e=>{if(dirty&&!window.confirm("Leave without saving the multi-body document?"))e.preventDefault();}}>← Part Studio</Link><h1>Multi-body workspace</h1><p>Independent bodies and named XY sketches · experimental</p></div>
+  <header className="cadMultiHeader"><div><Link href="/cad" onClick={e=>{if(dirty&&!window.confirm("Leave without saving the multi-body document?"))e.preventDefault();}}>← Part Studio</Link><h1>Multi-body workspace</h1><WorkspaceTour workspace="multi"/><p>Independent bodies and named XY sketches · experimental</p></div>
    <div><button type="button" onClick={()=>{try{const snapshot=JSON.stringify(readMultiStudio(doc));if(snapshot.length>900000)throw Error("Document exceeds local save size limit.");localStorage.setItem(KEY,snapshot);setSaved(snapshot);setNotice("Multi-body document saved locally.");setError("");}catch(e){setError(e instanceof Error?e.message:"Save failed.");}}}>Save document</button> <button type="button" onClick={()=>download("orientai-multi-studio.json",JSON.stringify(doc,null,2),"application/json")}>Export document JSON</button>
    <label>Open multi-body JSON <input type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f||!window.confirm("Replace this multi-body document?"))return;try{if(f.size>1024*1024)throw Error("Document exceeds 1 MB.");const next=readMultiStudio(JSON.parse(await f.text()));setDoc(next);select("",next);setNotice("Multi-body document opened. Save locally to retain it.");}catch(e){setError(e instanceof Error?e.message:"Open failed.");}}}/></label></div>
   </header>
