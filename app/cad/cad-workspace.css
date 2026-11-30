@@ -65,3 +65,45 @@
 .cadDrawingSheet{display:block;width:100%;height:auto;background:white;border:1px solid #c5d4df}.cadDrawingStudio label{display:grid;gap:3px;margin:8px 0}.cadDrawingStudio input{max-width:100%;min-width:0}.cadDrawingSchedule{overflow:auto;background:white;padding:10px;border:1px solid #c5d4df}.cadDrawingSchedule table{border-collapse:collapse;width:100%;font-size:12px}.cadDrawingSchedule td,.cadDrawingSchedule th{padding:6px;border-bottom:1px solid #d5e1eb;text-align:left}@media print{.cadDrawingStudio{display:block;padding:0;background:white}.cadDrawingStudio .cadMultiHeader,.cadDrawingStudio aside,.cadDrawingStudio footer,.cadDrawingStudio .cadDrawingSchedule{display:none!important}.cadDrawingStudio .cadMultiBody{display:block}.cadDrawingStudio .cadMultiBody>section{padding:0;border:0}.cadDrawingSheet{border:0;width:100%;max-height:190mm;object-fit:contain}}
 
 .cadMultiBodyRow{display:flex;gap:4px;align-items:center;margin-bottom:4px}.cadMultiBodyRow .cadFeatureRow{flex:1;min-width:0;margin:0}.cadMultiBodyRow>button:last-child{flex-shrink:0;font-size:11px}.cadSharedScene{border:1px solid #c5d4df;border-radius:6px;padding:10px;background:#f9fbfc;margin-bottom:16px}.cadSharedScene h2{margin:0 0 8px}.cadSharedSceneCanvas{height:clamp(280px,48vh,540px);border:1px solid #c5d4df;background:#f9fbfc;overflow:hidden}.cadSharedSceneCanvas>p{padding:16px}.cadSharedScene small{display:block;margin-top:8px}
+
+/* Multi-body Part Studio: compact command ribbon, persistent history, canvas-first
+   working area and a non-modal feature editor. Scoped to avoid other CAD pages. */
+.cadInteractiveStudio{padding:10px;gap:8px;min-height:calc(100dvh - 90px)}
+.cadInteractiveStudio .cadMultiHeader{align-items:center;background:#fff;border:1px solid #c5d4df;padding:8px 12px;border-radius:4px}
+.cadInteractiveStudio .cadMultiHeader h1{font-size:17px;margin:3px 0}
+.cadInteractiveStudio .cadMultiHeader p{font-size:11px;margin:4px 0}
+.cadStudioCommandBar{display:flex;align-items:stretch;gap:3px;overflow-x:auto;background:#fff;border:1px solid #c5d4df;border-radius:4px;padding:5px 8px;min-height:56px}
+.cadInteractiveStudio .cadStudioCommandBar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:78px;margin:0;padding:4px 7px;white-space:nowrap;border-color:transparent;background:transparent;font-size:11px;line-height:1.2}
+.cadInteractiveStudio .cadStudioCommandBar button:hover:not(:disabled),.cadInteractiveStudio .cadStudioCommandBar button[aria-pressed=true]{background:#e5f0fa;border-color:#99b8d1}
+.cadStudioCommandBar svg{width:23px;height:23px;fill:none;stroke:#356b97;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.cadStudioToolSeparator{width:1px;flex:0 0 1px;background:#d7e0e8;margin:4px}
+.cadInteractiveStudio .cadMultiBody{grid-template-columns:clamp(200px,19vw,255px) minmax(0,1fr);gap:8px;align-items:start}
+.cadInteractiveStudio .cadMultiBody>aside{max-height:calc(100dvh - 180px);min-height:460px;overflow:auto;padding:9px;border-radius:4px}
+.cadInteractiveStudio .cadMultiBody>aside h2{font-size:13px;margin:4px 0 9px}
+.cadInteractiveStudio .cadMultiBodyRow{border-bottom:1px solid #e2e8ee;padding-bottom:5px;font-size:11px}
+.cadInteractiveStudio .cadMultiBodyRow .cadFeatureRow{display:block;text-align:left;width:100%;font-size:12px;padding:5px;overflow-wrap:anywhere}
+.cadInteractiveStudio .cadMultiBodyRow .cadSelectionBar{gap:2px;padding:2px;background:transparent;border:0}
+.cadInteractiveStudio .cadMultiBodyRow .cadSelectionBar button{font-size:10px;padding:3px 4px;margin:1px}
+.cadInteractiveStudio .cadStudioModelArea{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:0;border:0;background:transparent;align-items:start;min-width:0}
+.cadInteractiveStudio .cadStudioModelArea.hasFeatureEditor{grid-template-columns:minmax(0,1fr) minmax(315px,390px)}
+.cadInteractiveStudio .cadSharedScene{grid-column:1;grid-row:1;padding:0;overflow:hidden;margin:0;border-radius:4px}
+.cadInteractiveStudio .cadSharedScene h2{font-size:13px;padding:8px 10px;margin:0;background:#fff;border-bottom:1px solid #d5e1eb}
+.cadInteractiveStudio .cadSharedScene p[role=status]{font-size:11px;margin:5px 10px}
+.cadInteractiveStudio .cadSharedSceneCanvas{height:clamp(440px,65dvh,840px);border-left:0;border-right:0;background:#f9fbfc}
+.cadInteractiveStudio .cadSharedScene>small{font-size:11px;margin:0;padding:8px 10px}
+.cadStudioPrecisionDock{grid-column:1/-1;min-width:0}
+.cadStudioFeatureDialog{grid-column:2;grid-row:1;align-self:start;min-width:0;max-height:calc(100dvh - 190px);overflow:auto;background:#fff;border:1px solid #9eb3c4;border-radius:5px;box-shadow:0 5px 18px #19364c1c}
+.cadStudioDialogHeader{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:4;background:#edf3f8;border-bottom:1px solid #b8c9d7;padding:8px 10px}
+.cadStudioDialogHeader strong{font-size:14px}.cadStudioDialogHeader small{display:block;font-size:11px;color:#49677e}
+.cadStudioDialogHeader button{font-size:19px;line-height:1;min-width:28px}
+.cadStudioDialogContent{padding:9px;min-width:0}.cadStudioDialogContent h2{font-size:14px;margin:6px 0}
+.cadStudioDialogContent h3{font-size:12px;margin:8px 0}.cadStudioDialogContent p,.cadStudioDialogContent small{font-size:11px;overflow-wrap:anywhere}
+.cadStudioDialogContent .cadSelectionBar{gap:6px;padding:6px;min-width:0}
+.cadStudioDialogContent .cadSelectionBar label{flex:1 1 135px;display:grid;gap:3px;min-width:0;font-size:11px}
+.cadStudioDialogContent input:not([type=checkbox]):not([type=radio]),.cadStudioDialogContent select{min-width:0;max-width:100%;width:100%;font:inherit;padding:5px;border:1px solid #b9c9d6;border-radius:3px;background:white;color:#19364c}
+.cadStudioDialogContent svg[aria-label="Entity drawing plane"]{width:100%;max-width:100%;height:auto;min-height:235px}
+.cadStudioDialogFooter{position:sticky;bottom:0;display:flex;align-items:center;gap:6px;padding:6px;background:#f5f8fb;border-top:1px solid #c5d4df}
+.cadStudioDialogFooter small{font-size:10px}
+.cadInteractiveStudio button.cadStudioApply{background:#e1f1e8;border-color:#669b7d;color:#205838;font-weight:600}
+@media(max-width:1100px){.cadInteractiveStudio .cadStudioModelArea.hasFeatureEditor{grid-template-columns:minmax(0,1fr)}.cadStudioFeatureDialog{grid-column:1;grid-row:2;max-height:none}.cadStudioPrecisionDock{grid-row:3}.cadInteractiveStudio .cadSharedSceneCanvas{height:clamp(340px,52dvh,650px)}}
+@media(max-width:700px){.cadInteractiveStudio .cadMultiBody{grid-template-columns:1fr}.cadInteractiveStudio .cadMultiBody>aside{min-height:0;max-height:38dvh}.cadInteractiveStudio .cadStudioCommandBar button{min-width:70px}.cadInteractiveStudio .cadSharedSceneCanvas{height:clamp(290px,45dvh,480px)}}
