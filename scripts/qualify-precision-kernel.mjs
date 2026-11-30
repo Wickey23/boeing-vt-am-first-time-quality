@@ -129,4 +129,17 @@ for(const [name,kind,a,b,expected,expectedBounds] of [
  const bytes=Buffer.from(await result.step.arrayBuffer());await writeFile("precision-qualification/"+name+".step",bytes);
  report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:evidence.volumeMm3,relativeError:Math.abs(evidence.volumeMm3-expected)/expected,operationCount:1,expectedBounds,nativeBounds:result.bounds,importedBounds:evidence.bounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});console.log(name,"passed");}finally{imported.delete();}
 }
+for(const [name,nodes,expected,expectedBounds] of [
+ ["mixed-through-hole",[{id:"a",kind:"box",box:{kind:"box",min:[-5,-5,0],max:[5,5,4]}},{id:"b",kind:"cylinder",cylinder:{kind:"cylinder",origin:[0,0,-1],direction:[0,0,1],radiusMm:2,heightMm:6}},{id:"r",kind:"subtract",target:"a",tool:"b"}],400-16*Math.PI,[[-5,-5,0],[5,5,4]]],
+ ["mixed-boss",[{id:"a",kind:"box",box:{kind:"box",min:[-5,-5,0],max:[5,5,4]}},{id:"b",kind:"cylinder",cylinder:{kind:"cylinder",origin:[0,0,3],direction:[0,0,1],radiusMm:2,heightMm:3}},{id:"r",kind:"union",target:"a",tool:"b"}],400+8*Math.PI,[[-5,-5,0],[5,5,6]]],
+ ["mixed-intersection",[{id:"a",kind:"box",box:{kind:"box",min:[0,-5,-5],max:[4,5,5]}},{id:"b",kind:"cylinder",cylinder:{kind:"cylinder",origin:[2,1,0],direction:[1,0,0],radiusMm:2,heightMm:4}},{id:"r",kind:"intersect",target:"a",tool:"b"}],8*Math.PI,[[2,-1,-2],[4,3,2]]],
+ ["mixed-two-holes",[{id:"a",kind:"box",box:{kind:"box",min:[-5,-5,0],max:[5,5,4]}},{id:"b",kind:"cylinder",cylinder:{kind:"cylinder",origin:[-2,0,-1],direction:[0,0,1],radiusMm:1,heightMm:6}},{id:"h",kind:"subtract",target:"a",tool:"b"},{id:"c",kind:"cylinder",cylinder:{kind:"cylinder",origin:[2,0,-1],direction:[0,0,1],radiusMm:1,heightMm:6}},{id:"r",kind:"subtract",target:"h",tool:"c"}],400-8*Math.PI,[[-5,-5,0],[5,5,4]]]
+ ]){
+ const plan=analyzeBooleanChain(nodes,"r");assert.ok(Math.abs(plan.expectedVolumeMm3-expected)<1e-8);assert.deepEqual(plan.expectedBounds,expectedBounds);
+ const result=buildBooleanChain(plan,replicadBooleanKernel(replicad)),imported=await replicad.importSTEP(result.step);
+ try{const evidence={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,evidence);
+ const mesh=imported.mesh({tolerance:.002,angularTolerance:.05});validateBooleanPreview(plan,Array.from(mesh.vertices),Array.from(mesh.triangles));
+ const bytes=Buffer.from(await result.step.arrayBuffer());await writeFile("precision-qualification/"+name+".step",bytes);
+ report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:evidence.volumeMm3,relativeError:Math.abs(evidence.volumeMm3-expected)/expected,operationCount:plan.operationCount,expectedBounds,nativeBounds:result.bounds,importedBounds:evidence.bounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});console.log(name,"passed");}finally{imported.delete();}
+}
 await writeFile("precision-qualification/report.json",JSON.stringify({runtime:"replicad 1.2.1 / replicad-opencascadejs 1.2.1",boundsToleranceMm,volumeRelativeTolerance:PRECISION_VOLUME_TOLERANCE,booleanOwnership:"verified-cut-and-fuse",fixtures:report},null,2));

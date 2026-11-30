@@ -57,3 +57,17 @@ test("saved Boolean result can be used as a downstream operand",async({page})=>{
  await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
  await expect(page.getByText("Verified result volume: 9600.0000 mm³")).toBeVisible();
 });
+
+test("mixed precision Boolean subtracts a linked cylindrical sketch from a block",async({page})=>{
+ test.skip(process.env.NEXT_PUBLIC_EXPERIMENTAL_PRECISION!=="1"||process.env.NEXT_PUBLIC_EXPERIMENTAL_STEP_EXPORT!=="1","isolated precision runtime only");test.setTimeout(90000);
+ await page.goto("/cad/multi");await page.getByRole("button",{name:"New block body"}).click();
+ await page.getByRole("button",{name:"New sketch",exact:true}).click();
+ const plane=page.locator('svg[aria-label="Entity drawing plane"]');await plane.scrollIntoViewIfNeeded();
+ async function at(x:number,y:number){const q=await plane.evaluate((node,p)=>{const m=(node as SVGSVGElement).getScreenCTM()!;const q=new DOMPoint(150+p.x*2.8,150-p.y*2.8).matrixTransform(m);return {x:q.x,y:q.y};},{x,y});await page.mouse.click(q.x,q.y);}
+ await page.getByRole("button",{name:"Circle",exact:true}).click();await plane.scrollIntoViewIfNeeded();await at(0,0);await at(5,0);
+ await page.getByRole("button",{name:"Create linked body",exact:true}).click();
+ await page.getByText("Experimental precision Boolean",{exact:true}).click();await page.getByLabel("Target body",{exact:true}).selectOption({label:"Body 1"});await page.getByLabel("Tool body",{exact:true}).selectOption({label:"Body 2"});await page.getByLabel("Boolean operation",{exact:true}).selectOption("subtract");
+ await page.getByRole("button",{name:"Run precision Boolean"}).click();
+ await expect(page.getByRole("status",{name:"Boolean status"})).toHaveText("Precision Boolean verified. Source bodies unchanged.",{timeout:65000});
+ await expect(page.getByText("Verified result volume: "+(9600-200*Math.PI).toFixed(4)+" mm³")).toBeVisible();
+});

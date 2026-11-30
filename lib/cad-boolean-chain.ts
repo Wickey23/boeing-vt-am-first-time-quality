@@ -1,5 +1,6 @@
 import {readBox,checkBooleanEvidence,type Box,type BooleanKind,type BooleanPlan,type BooleanKernel} from "./cad-precision-boolean";
 import {primitiveForBody,readAxialCylinder,type AxialCylinder} from "./cad-boolean-primitives";
+import {analyzeMixedStages} from "./cad-mixed-boolean";
 import {analyzeCoaxialStages} from "./cad-coaxial-boolean";
 import type {Point3} from "./cad-precision-kernel";
 import type {MultiStudio} from "./cad-multi-studio";
@@ -41,9 +42,9 @@ export function analyzeBooleanChain(raw:unknown,root:string):ChainPlan{
  if(nodes.at(-1)?.id!==root||["box","cylinder"].includes(nodes.at(-1)?.kind??""))throw Error("Invalid chain root.");
  const cylinders=nodes.filter(n=>n.kind==="cylinder");
  if(cylinders.length){
-  if(nodes.some(n=>n.kind==="box"))throw Error("Mixed rectangular and cylindrical chains are not yet independently qualified.");
-  const stages=analyzeCoaxialStages(nodes.filter((n):n is Exclude<Node,{kind:"box"}>=>n.kind!=="box"));
-  return {nodes,root,stages,...stages[root],operationCount:nodes.length-cylinders.length,curved:true};
+  const boxCount=nodes.filter(n=>n.kind==="box").length;
+  const stages=boxCount?analyzeMixedStages(nodes):analyzeCoaxialStages(nodes.filter((n):n is Exclude<Node,{kind:"box"}>=>n.kind!=="box"));
+  return {nodes,root,stages,...stages[root],operationCount:nodes.length-cylinders.length-boxCount,curved:true};
  }
  const boxes=nodes.filter((n):n is Extract<Node,{kind:"box"}>=>n.kind==="box");
  if(boxes.length>12)throw Error("At most 12 source boxes.");
