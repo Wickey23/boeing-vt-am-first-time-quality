@@ -9,7 +9,7 @@ function setup(){
  // Generate the actual verified rectangular remainder (40 x 30 x 4)
  // through the independent mesh path as a session-preview test fixture.
  const fixture=prepareMultiScene(addStudioBody(EMPTY_MULTI,"fixture","Remainder",4)).components[0];
- const r:SceneBooleanResult={featureId:"f",signature:savedBooleanSignature(d,"f")!,preview:{positions:fixture.positions,bounds:fixture.bounds,triangles:fixture.triangles}};
+ const r:SceneBooleanResult={featureId:"f",signature:savedBooleanSignature(d,"f")!,preview:{positions:new Float32Array(fixture.positions),bounds:fixture.bounds,triangles:fixture.triangles}};
  return {d,r};
 }
 test("saved verified Boolean joins shared coordinates, can isolate and retains source bodies",()=>{

@@ -5,10 +5,11 @@ import {readSketchReference,XY_REFERENCE,exportReferenceBody,type SketchReferenc
 import {readExtrusionEnd,extrusionGeometryReference,type ExtrusionEnd} from "./cad-extrusion-end";
 import {readFaceTermination,resolveFaceDepth,targetGeometrySignature,type FaceTermination,type CommittedFaceTermination} from "./cad-extrusion-target";
 import {readExtrusionOptions,extrusionGeometryPart,type ExtrusionOptions} from "./cad-extrusion-draft";
+import {normalizeFeatureOrder,validateFeatureOrder} from "./cad-feature-history";
 export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
 export type StudioBody={id:string;part:CadPart;reference?:SketchReference;extrusionEnd?:ExtrusionEnd;extrusionOptions?:ExtrusionOptions;faceTermination?:CommittedFaceTermination;source?:{sketchId:string;revision:number}};
 export type BooleanFeature={id:string;name:string;kind:"union"|"subtract"|"intersect";target:string;tool:string};
-export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[]};
+export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[];featureOrder?:string[]};
 export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
 const idOk=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=100;
 const nameOk=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=80;
@@ -33,7 +34,7 @@ function checkConstraints(value:unknown):Constraint[]{
  }
  return structuredClone(value);
 }
-export function readMultiStudio(value:unknown):MultiStudio{
+export function readMultiStudio(value:unknown,reconcileOrder=false):MultiStudio{
  const d=value as MultiStudio;
  if(!d||d.schema!=="orientai.multi-studio.v1"||!nameOk(d.name)||!Array.isArray(d.sketches)||!Array.isArray(d.bodies)||d.sketches.length>16||d.bodies.length>12)throw Error("Invalid multi-body document or item limit exceeded.");
  const ids=new Set<string>();
@@ -82,9 +83,15 @@ export function readMultiStudio(value:unknown):MultiStudio{
   visiting.add(id);visit(f.target);visit(f.tool);visiting.delete(id);done.add(id);
  }
  for(const f of booleans??[])visit(f.id);
- return {schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies,...(booleans?{booleans}:{})};
+ const result:MultiStudio={schema:"orientai.multi-studio.v1",name:d.name,sketches,bodies,...(booleans?{booleans}:{})};
+ if(d.featureOrder!==undefined){
+  if(!Array.isArray(d.featureOrder)||d.featureOrder.length>52||d.featureOrder.some(x=>!idOk(x)))throw Error("Invalid feature history.");
+  result.featureOrder=reconcileOrder?normalizeFeatureOrder(result,d.featureOrder):validateFeatureOrder(result,d.featureOrder);
+ }else if(reconcileOrder)result.featureOrder=normalizeFeatureOrder(result);
+ return result;
 }
-export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{return readMultiStudio({...d,sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[]}]});}
+function editHistory(d:MultiStudio,patch:Partial<MultiStudio>):MultiStudio{return readMultiStudio({...d,...patch,featureOrder:d.featureOrder??normalizeFeatureOrder(d)},true);}
+export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{return editHistory(d,{sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[]}]});}
 export function updateNamedSketch(d:MultiStudio,id:string,geometry:SketchDocument,constraints:Constraint[]):MultiStudio{
  if(!d.sketches.some(s=>s.id===id))throw Error("Sketch missing.");
  return readMultiStudio({...d,sketches:d.sketches.map(s=>s.id===id?{...s,geometry,constraints,revision:s.revision+1}:s)});
@@ -115,7 +122,7 @@ export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number
  const s=sketchId?d.sketches.find(x=>x.id===sketchId):undefined;
  if(sketchId&&!s)throw Error("Sketch missing.");
  const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
- return readMultiStudio({...d,bodies:[...d.bodies,{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
+ return editHistory(d,{bodies:[...d.bodies,{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
 }
 export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,end?:ExtrusionEnd,face?:FaceTermination|null,options?:ExtrusionOptions):MultiStudio{
  const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
@@ -137,7 +144,7 @@ export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm
   extrusionEnd={kind:"forward"};faceTermination={...spec,targetSignature:targetGeometrySignature(t)};
  }
  exportReferenceBody(extrusionGeometryPart(part,extrusionEnd,extrusionOptions),extrusionGeometryReference(reference,part.depthMm,extrusionEnd,extrusionOptions?.startOffsetMm));
- return readMultiStudio({...d,bodies:d.bodies.map(x=>x.id===id?{id,part,...(extrusionOptions?{extrusionOptions}:{}),...(faceTermination?{faceTermination}:{}),...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
+ return editHistory(d,{bodies:d.bodies.map(x=>x.id===id?{id,part,...(extrusionOptions?{extrusionOptions}:{}),...(faceTermination?{faceTermination}:{}),...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}:x)});
 }
 /** Independent solids may be moved without breaking a sketch dependency. */
 export function setIndependentBodyReference(d:MultiStudio,id:string,reference:SketchReference):MultiStudio{
@@ -149,19 +156,19 @@ export function setIndependentBodyReference(d:MultiStudio,id:string,reference:Sk
 }
 export function saveBooleanFeature(d:MultiStudio,feature:BooleanFeature):MultiStudio{
  const list=d.booleans??[],exists=list.some(f=>f.id===feature.id);
- return readMultiStudio({...d,booleans:exists?list.map(f=>f.id===feature.id?feature:f):[...list,feature]});
+ return editHistory(d,{booleans:exists?list.map(f=>f.id===feature.id?feature:f):[...list,feature]});
 }
 export function removeBooleanFeature(d:MultiStudio,id:string):MultiStudio{
  if(!d.booleans?.some(f=>f.id===id))throw Error("Boolean feature missing.");
  if(d.booleans.some(f=>f.target===id||f.tool===id))throw Error("Remove dependent Boolean features first.");
- return readMultiStudio({...d,booleans:d.booleans.filter(f=>f.id!==id)});
+ return editHistory(d,{booleans:d.booleans.filter(f=>f.id!==id)});
 }
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
  if(d.bodies.some(b=>b.faceTermination?.targetId===id))throw Error("Remove dependent face extrusions before deleting this target.");
  if(d.booleans?.some(f=>f.target===id||f.tool===id))throw Error("Remove dependent Boolean features before deleting this body.");
  if(d.bodies.some(b=>b.source?.sketchId===id))throw Error("Remove dependent bodies before deleting this sketch.");
  if(!d.sketches.some(s=>s.id===id)&&!d.bodies.some(b=>b.id===id))throw Error("Document item missing.");
- return readMultiStudio({...d,sketches:d.sketches.filter(s=>s.id!==id),bodies:d.bodies.filter(b=>b.id!==id)});
+ return editHistory(d,{sketches:d.sketches.filter(s=>s.id!==id),bodies:d.bodies.filter(b=>b.id!==id)});
 }
 export function verifyStudioBody(d:MultiStudio,id:string){
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");

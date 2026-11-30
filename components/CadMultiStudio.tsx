@@ -8,6 +8,7 @@ import CadReferencePlane from "./CadReferencePlane";
 import CadBooleanLab from "./CadBooleanLab";
 import ViewerErrorBoundary from "./ViewerErrorBoundary";
 import {EMPTY_MULTI,readMultiStudio,addNamedSketch,updateNamedSketch,setNamedSketchReference,renameNamedSketch,addStudioBody,regenerateStudioBody,setIndependentBodyReference,removeStudioItem,linkedBodyStatus,verifyStudioBody,type MultiStudio} from "@/lib/cad-multi-studio";
+import {orderedFeatures,moveStudioFeature} from "@/lib/cad-feature-history";
 import {applyStudioExtrusion,createStudioExtrusion,type ExtrusionOperation,type ExtrusionCommand} from "@/lib/cad-extrusion-operation";
 import {extrusionGeometryPart} from "@/lib/cad-extrusion-draft";
 import type {FaceTermination} from "@/lib/cad-extrusion-target";
@@ -65,11 +66,23 @@ export default function CadMultiStudio(){
    <label>Open multi-body JSON <input type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f||!window.confirm("Replace this multi-body document?"))return;try{if(f.size>1024*1024)throw Error("Document exceeds 1 MB.");const next=readMultiStudio(JSON.parse(await f.text()));setDoc(next);setHidden([]);setIsolated(null);setBooleanResults([]);setOperationRequest(null);setDocumentEpoch(v=>v+1);select("",next);setNotice("Multi-body document opened. Save locally to retain it.");}catch(e){setError(e instanceof Error?e.message:"Open failed.");}}}/></label></div>
   </header>
   <div className="cadMultiBody">
-   <aside aria-label="Multi-body document tree"><h2>Sketches ({doc.sketches.length})</h2><button type="button" disabled={doc.sketches.length>=16} onClick={addSketch}>New sketch</button>
-   {doc.sketches.map(s=><button className="cadFeatureRow" key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}>{s.name} · rev {s.revision} · {s.reference?.kind??"XY"}</button>)}
-   <h2>Bodies ({doc.bodies.length})</h2><button type="button" disabled={doc.bodies.length>=12} onClick={()=>addBody()}>New block body</button>
-   {doc.bodies.map(b=><div key={b.id} className="cadMultiBodyRow"><button className="cadFeatureRow" aria-pressed={selected===b.id} onClick={()=>select(b.id)}>{b.part.name} · {linkedBodyStatus(doc,b)}</button><button type="button" aria-label={(hidden.includes(b.id)?"Show ":"Hide ")+b.part.name} aria-pressed={hidden.includes(b.id)} onClick={()=>{setIsolated(null);setHidden(old=>old.includes(b.id)?old.filter(id=>id!==b.id):[...old,b.id]);}}>{hidden.includes(b.id)?"Show":"Hide"}</button></div>)}
-   <h2>Boolean features ({doc.booleans?.length??0})</h2>{doc.booleans?.map(f=><div key={f.id} className="cadMultiBodyRow"><button type="button" className="cadFeatureRow" aria-pressed={selected===f.id} onClick={()=>select(f.id)}>{f.name} · {f.kind} (regenerate in Boolean editor)</button><small>{verifiedIds.has(f.id)?"Verified in scene":"Needs verification"}</small>{verifiedIds.has(f.id)&&<button type="button" aria-label={(hidden.includes(f.id)?"Show ":"Hide ")+f.name} onClick={()=>{setIsolated(null);setHidden(old=>old.includes(f.id)?old.filter(id=>id!==f.id):[...old,f.id]);}}>{hidden.includes(f.id)?"Show":"Hide"}</button>}</div>)}
+   <aside aria-label="Multi-body document tree"><h2>Feature history ({doc.sketches.length+doc.bodies.length+(doc.booleans?.length??0)})</h2>
+   <div className="cadSelectionBar"><button type="button" disabled={doc.sketches.length>=16} onClick={addSketch}>New sketch</button><button type="button" disabled={doc.bodies.length>=12} onClick={()=>addBody()}>New block body</button></div>
+   <ol aria-label="Ordered feature history" style={{listStyle:"none",padding:0}}>
+   {orderedFeatures(doc).map((item,i)=>{
+    const s=doc.sketches.find(s=>s.id===item.id),b=doc.bodies.find(b=>b.id===item.id),f=doc.booleans?.find(f=>f.id===item.id);
+    const canMove=(direction:-1|1)=>{try{moveStudioFeature(doc,item.id,direction);return true;}catch{return false;}};
+    return <li key={item.id} className="cadMultiBodyRow" style={{display:"block",marginBottom:8}}>
+     <small>{i+1}. {item.kind==="sketch"?"Sketch":item.kind==="extrusion"?"Extrude":"Boolean"}</small>
+     <button type="button" className="cadFeatureRow" aria-pressed={selected===item.id} onClick={()=>select(item.id)}>{s?s.name+" · rev "+s.revision+" · "+(s.reference?.kind??"XY"):b?b.part.name+" · "+linkedBodyStatus(doc,b):f?f.name+" · "+f.kind+" (regenerate in Boolean editor)":item.name}</button>
+     {item.dependencies.length>0&&<small style={{display:"block"}}>Depends on: {item.dependencies.map(id=>doc.sketches.find(x=>x.id===id)?.name??doc.bodies.find(x=>x.id===id)?.part.name??doc.booleans?.find(x=>x.id===id)?.name??id).join(", ")}</small>}
+     {f&&<small>{verifiedIds.has(f.id)?"Verified in scene":"Needs verification"}</small>}
+     <div className="cadSelectionBar"><button type="button" aria-label={"Move "+item.name+" earlier"} disabled={!canMove(-1)} onClick={()=>transact(()=>moveStudioFeature(doc,item.id,-1))}>↑</button><button type="button" aria-label={"Move "+item.name+" later"} disabled={!canMove(1)} onClick={()=>transact(()=>moveStudioFeature(doc,item.id,1))}>↓</button>
+     {(b||f&&verifiedIds.has(f.id))&&<button type="button" aria-label={(hidden.includes(item.id)?"Show ":"Hide ")+item.name} aria-pressed={hidden.includes(item.id)} onClick={()=>{setIsolated(null);setHidden(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id]);}}>{hidden.includes(item.id)?"Show":"Hide"}</button>}</div>
+    </li>;
+   })}
+   </ol>
+   <small>Features may move only when their dependencies remain earlier in history.</small>
    {selected&&!selectedFeature&&<button type="button" onClick={()=>{if(window.confirm("Delete selected document item?")&&transact(()=>removeStudioItem(doc,selected)))select("");}}>Delete selected item</button>}
    <p>{dirty?"Unsaved document changes":"Document unchanged"}</p></aside>
    <section aria-label="Multi-body editor">
