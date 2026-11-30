@@ -157,3 +157,20 @@ test("entity sketch exposes the constraint manager",async({page})=>{
  await expect(page.getByLabel("Constraint type")).toBeVisible();
  await expect(page.getByRole("button",{name:"Solve constraints"})).toBeDisabled();
 });
+
+test("feature replay loads a prefix as draft without immediately changing the committed revision",async({page})=>{
+ await page.goto("/cad");
+ const toolbar=page.getByRole("navigation",{name:"Part Studio commands"});
+ const props=page.getByRole("region",{name:"Feature properties"});
+ await toolbar.getByRole("button",{name:"Hole",exact:true}).click();
+ await props.getByLabel("Centered hole diameter (mm)",{exact:true}).fill("4");
+ await props.getByRole("button",{name:"Apply feature",exact:true}).click();
+ await page.getByText("Ordered feature graph",{exact:true}).click();
+ await page.getByRole("button",{name:"Base · rectangle",exact:true}).click();
+ await expect(page.getByRole("status",{name:"Feature replay status"})).toContainText("1 of 2 features included.");
+ page.once("dialog",dialog=>dialog.accept());
+ await page.getByRole("button",{name:"Load feature prefix as draft"}).click();
+ await expect(page.getByText("Revision 2 of 2",{exact:true})).toBeVisible();
+ await expect(props.getByLabel("Centered hole diameter (mm)",{exact:true})).toHaveValue("0");
+ await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeEnabled();
+});

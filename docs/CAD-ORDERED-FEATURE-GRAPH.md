@@ -1,0 +1,5 @@
+# Ordered feature graph — initial legacy bridge
+
+The graph derives canonical dependency order from a validated committed single-body part: base, optional boundary corner treatment, centered hole, positioned holes, surface features, then patterns. Explicit stable feature IDs and seed links are retained. The graph is not a historical creation-order log. Replay validates graph ordering and dependencies and reconstructs a legacy CAD definition for a selected prefix. The Part Studio can load a prefix into an uncommitted draft only after geometry verification, with confirmation and no existing dirty draft. Regeneration uses the existing revision commit gate.
+
+Limitations: no arbitrary reorder, standalone persisted graph schema, per-node geometric kernel handles, persistent independent sketches, multi-body features or general cross-feature topology. Replaying a prefix omits downstream operations; committing that draft is not a reversible rollback bar with downstream features retained. The prior revision remains in ordinary history. No change to production precision export or engineering authorization.
