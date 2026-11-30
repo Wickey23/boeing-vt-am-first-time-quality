@@ -14,6 +14,7 @@ import CadAssistant from "./CadAssistant";
 import CadSketchEditor from "./CadSketchEditor";
 import CadEntitySketchEditor from "./CadEntitySketchEditor";
 import {EMPTY_SKETCH,type SketchDocument} from "@/lib/cad-sketch-entities";
+import type {Constraint} from "@/lib/cad-sketch-constraints";
 import CadPatternEditor from "./CadPatternEditor";
 import type {CadCorner} from "@/lib/cad-corners";
 import CadSweepEditor from "./CadSweepEditor";
@@ -35,6 +36,7 @@ export default function NativePartStudio(){
  const [sketchOpen,setSketchOpen]=useState(false);
  const [entityMode,setEntityMode]=useState(false);
  const [entitySketch,setEntitySketch]=useState<SketchDocument>(EMPTY_SKETCH);
+ const [sketchConstraints,setSketchConstraints]=useState<Constraint[]>([]);
  const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
  const [savedSnapshot,setSavedSnapshot]=useState(JSON.stringify(cadDocument([DEFAULT_CAD_PART],0)));
  const [featureSession,setFeatureSession]=useState<FeatureSession|null>(null);
@@ -107,7 +109,7 @@ export default function NativePartStudio(){
  function move(i:number){closeFocus();setIndex(i);setDraft(history[i]);setPreviewDraft(false);setError("");setNotice("");}
  async function openDocument(file:File){
   if(!window.confirm("Open this editable part and replace the current Part Studio document?"))return;
-  try{if(file.size>1024*1024)throw Error("CAD document exceeds 1 MB.");const d=readCadDocument(JSON.parse(await file.text()));setDocumentScope(s=>s+1);setEntitySketch(EMPTY_SKETCH);setEntityMode(false);setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);setPreviewDraft(false);closeFocus();setError("");setNotice("Editable CAD document opened.");}
+  try{if(file.size>1024*1024)throw Error("CAD document exceeds 1 MB.");const d=readCadDocument(JSON.parse(await file.text()));setDocumentScope(s=>s+1);setEntitySketch(EMPTY_SKETCH);setSketchConstraints([]);setEntityMode(false);setHistory(d.history);setIndex(d.index);setDraft(d.history[d.index]);setPreviewDraft(false);closeFocus();setError("");setNotice("Editable CAD document opened.");}
   catch(e){setError(e instanceof Error?e.message:"Cannot open CAD document.");}
  }
  function download(name:string,data:string,type:string){
@@ -160,7 +162,7 @@ export default function NativePartStudio(){
     <details className="cadEvidence"><summary>Revision & engineering studies</summary><CadRevisionComparison history={history} index={index} onLoadDraft={(next,source)=>{if(source!==current){setError("The committed revision changed. Re-run the design experiment.");return;}if(dirty&&!window.confirm("Replace the existing uncommitted draft with this screened variant?"))return;closeFocus();setDraft(next);setSketchOpen(false);setPreviewDraft(true);setError("");setNotice("Screened variant loaded into draft. Review functional dimensions and regenerate to commit.");}}/></details>
    </aside>
    <section aria-label="CAD graphics viewport" className="cadCanvas">
-    {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<><section aria-label="Interactive XY sketch modes" className="cadSelectionBar"><button type="button" aria-pressed={!entityMode} onClick={()=>setEntityMode(false)}>Profile sketch</button><button type="button" aria-pressed={entityMode} onClick={()=>setEntityMode(true)}>Entity sketch</button></section>{entityMode?<CadEntitySketchEditor sketch={entitySketch} onSketch={setEntitySketch} onApply={patch=>{setDraft(p=>({...p,...patch,corner:undefined}));setPreviewDraft(true);setNotice("Entity sketch profile loaded. Review and regenerate to commit.");}}/>:<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>}</>:<>
+    {sketchOpen&&draft.profile!=="revolve"&&draft.profile!=="loft"&&draft.profile!=="sweep"?<><section aria-label="Interactive XY sketch modes" className="cadSelectionBar"><button type="button" aria-pressed={!entityMode} onClick={()=>setEntityMode(false)}>Profile sketch</button><button type="button" aria-pressed={entityMode} onClick={()=>setEntityMode(true)}>Entity sketch</button></section>{entityMode?<CadEntitySketchEditor sketch={entitySketch} onSketch={setEntitySketch} constraints={sketchConstraints} onConstraints={setSketchConstraints} onApply={patch=>{setDraft(p=>({...p,...patch,corner:undefined}));setPreviewDraft(true);setNotice("Entity sketch profile loaded. Review and regenerate to commit.");}}/>:<CadSketchEditor part={draft} onChange={patch=>{setDraft(p=>patch.holeDiameterMm===0?{...removeCadFeature(p,"center"),...patch}:{...p,...patch,...(patch.profile&&patch.profile!=="rectangle"?{corner:undefined}:{})});setPreviewDraft(true);setNotice("Sketch updated. Regenerate to commit.");}}/>}</>:<>
     {previewing&&<p role="status" style={{margin:0,padding:8,background:"#fff0cd"}}>Draft preview only — committed revision unchanged.</p>}
     {previewError&&<p role="alert">{previewError}</p>}
     {meshResult?.part===displayedPart&&<div role="status" style={{padding:"6px 10px",fontSize:12,background:"#f6f8fb"}}>Geometry check passed · {meshResult.verification.mesh.triangles.toLocaleString()} triangles · single closed, consistently oriented shell · nominal volume deviation {(meshResult.verification.relativeVolumeError*100).toFixed(3)}%. Not a manufacturing or structural approval.</div>}

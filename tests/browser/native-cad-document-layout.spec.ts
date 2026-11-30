@@ -148,3 +148,12 @@ test("entity sketch mode is available without changing the committed profile",as
  await expect(page.getByRole("region",{name:"Interactive XY sketch",exact:true})).toBeVisible();
  await expect(toolbar.getByRole("button",{name:"Regenerate",exact:true})).toBeDisabled();
 });
+
+test("entity sketch exposes the constraint manager",async({page})=>{
+ await page.goto("/cad");
+ await page.getByRole("navigation",{name:"Part Studio commands"}).getByRole("button",{name:"Edit XY sketch"}).click();
+ await page.getByRole("button",{name:"Entity sketch",exact:true}).click();
+ await page.getByText("Sketch constraints (0)",{exact:true}).click();
+ await expect(page.getByLabel("Constraint type")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Solve constraints"})).toBeDisabled();
+});

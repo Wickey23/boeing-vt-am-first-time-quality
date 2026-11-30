@@ -1,10 +1,12 @@
 "use client";
 import {useState} from "react";
+import CadSketchConstraints from "./CadSketchConstraints";
+import {constraintsSatisfied,type Constraint} from "@/lib/cad-sketch-constraints";
 import {addSketchEntities,arcEndpoints,createSketchEntities,deleteSketchEntity,EMPTY_SKETCH,sketchToProfile,updateSketchEntity,type EntityTool,type SketchDocument,type SketchEntity,type SketchPoint2} from "@/lib/cad-sketch-entities";
 import {snapSketchPoint} from "@/lib/cad-sketch";
 import type {CadPart} from "@/lib/native-cad-part";
 
-export default function CadEntitySketchEditor({sketch,onSketch,onApply}:{sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void}){
+export default function CadEntitySketchEditor({sketch,onSketch,onApply,constraints,onConstraints}:{sketch:SketchDocument;onSketch:(s:SketchDocument)=>void;onApply:(p:Partial<CadPart>)=>void;constraints:Constraint[];onConstraints:(c:Constraint[])=>void}){
  const [tool,setTool]=useState<EntityTool>("line"),[construction,setConstruction]=useState(false),[pending,setPending]=useState<SketchPoint2[]>([]),[selected,setSelected]=useState(""),[error,setError]=useState(""),[grid,setGrid]=useState(1),[span,setSpan]=useState(100);
  const scale=280/span,xy=(p:SketchPoint2)=>({x:150+p.x*scale,y:150-p.y*scale});
  const current=sketch.entities.find(e=>e.id===selected);
@@ -18,7 +20,7 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply}:{sketch:
    <label>Grid (mm)<select value={grid} onChange={e=>{setGrid(Number(e.target.value));setPending([]);}}>{[.1,.5,1,5,10].map(n=><option key={n}>{n}</option>)}</select></label>
    <label>View width (mm)<select value={span} onChange={e=>{setSpan(Number(e.target.value));setPending([]);}}>{[25,50,100,200,500,1000,2000].map(n=><option key={n}>{n}</option>)}</select></label>
   </div>
-  <small>{instruction}. {pending.length} point(s) entered. Grid-snapped; unconstrained.</small>
+  <small>{instruction}. {pending.length} point(s) entered. Grid-snapped; constraints are solved explicitly.</small>
   <svg aria-label="Entity drawing plane" viewBox="0 0 300 300" style={{width:"100%",maxHeight:420,background:"white",border:"1px solid #aebdca",touchAction:"none",cursor:"crosshair"}} onPointerDown={e=>{
    if(e.button!==0)return;
    const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;
@@ -55,8 +57,9 @@ export default function CadEntitySketchEditor({sketch,onSketch,onApply}:{sketch:
    {(current.kind==="circle"||current.kind==="arc")&&<label>Radius (mm)<input type="number" step="any" min=".05" value={current.radius} onChange={e=>{if(e.target.value!=="")change({...current,radius:Number(e.target.value)});}}/></label>}
    {current.kind==="arc"&&(["startDeg","sweepDeg"] as const).map(k=><label key={k}>{k==="startDeg"?"Start angle (°)":"Sweep (°)"}<input type="number" step="any" value={current[k]} onChange={e=>{if(e.target.value!=="")change({...current,[k]:Number(e.target.value)});}}/></label>)}
   </div>}
+  <CadSketchConstraints sketch={sketch} constraints={constraints} onConstraints={onConstraints} onSolve={onSketch}/>
   <p role="status">{sketch.entities.length} entities · {profileError||"One valid solid profile"}</p>
-  <button type="button" disabled={!!profileError} onClick={()=>handle(()=>onApply(sketchToProfile(sketch)))}>Use sketch as base profile</button>
+  <button type="button" disabled={!!profileError} onClick={()=>handle(()=>{if(constraints.length&&!constraintsSatisfied(sketch,constraints))throw Error("Solve the current constraints before transferring the profile.");onApply(sketchToProfile(sketch));})}>Use sketch as base profile</button>
   <small>Sketch entities are retained in this Part Studio session. The solid model receives only the supported profile; other sketch data is not yet included in editable CAD exports.</small>
   {error&&<p role="alert">{error}</p>}
  </div>;
