@@ -1,3 +1,4 @@
+import {assertActiveFeature} from "./cad-feature-history";
 import {readBox,type Box} from "./cad-precision-boolean";
 import {precisionPlan,type Point3,type PrecisionPrimitive} from "./cad-precision-kernel";
 import {extrusionGeometryReference} from "./cad-extrusion-end";
@@ -46,6 +47,7 @@ export function readAxialCylinder(value:unknown):AxialCylinder{
  return {kind:"cylinder",radiusMm:p.radiusMm,heightMm:p.heightMm,origin,direction:d};
 }
 export function primitiveForBody(doc:MultiStudio,body:StudioBody):BooleanPrimitive{
+ assertActiveFeature(doc,body.id);
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
  if(body.extrusionOptions?.draftDeg)throw Error("Drafted bodies are not yet qualified for precision Boolean operations.");
  const plan=precisionPlan(body.part),frame=extrusionGeometryReference(body.reference,body.part.depthMm,body.extrusionEnd,body.extrusionOptions?.startOffsetMm),p=plan.base;

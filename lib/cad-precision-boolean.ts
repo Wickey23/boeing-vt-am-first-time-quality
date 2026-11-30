@@ -1,3 +1,4 @@
+import {assertActiveFeature} from "./cad-feature-history";
 import {precisionPlan,PRECISION_VOLUME_TOLERANCE,type Point3,type PrecisionPrimitive,type PrecisionKernel} from "./cad-precision-kernel";
 import {extrusionGeometryReference} from "./cad-extrusion-end";
 import {linkedBodyStatus,type MultiStudio,type StudioBody} from "./cad-multi-studio";
@@ -30,6 +31,7 @@ export function booleanPlan(kind:BooleanKind,aValue:unknown,bValue:unknown):Bool
  return {kind,a,b,expectedVolumeMm3,expectedBounds};
 }
 export function bodyBox(doc:MultiStudio,body:StudioBody):Box{
+ assertActiveFeature(doc,body.id);
  if(linkedBodyStatus(doc,body)==="stale")throw Error("Regenerate stale operands first.");
  if(body.extrusionOptions?.draftDeg)throw Error("Drafted bodies are not yet qualified for precision Boolean operations.");
  const p=precisionPlan(body.part),frame=extrusionGeometryReference(body.reference,body.part.depthMm,body.extrusionEnd,body.extrusionOptions?.startOffsetMm);

@@ -40,3 +40,21 @@ export function moveStudioFeature(doc:MultiStudio,id:string,direction:-1|1):Mult
  [order[i],order[j]]=[order[j],order[i]];
  return {...doc,featureOrder:validateFeatureOrder(doc,order)};
 }
+
+export type HistoryState="active"|"suppressed"|"blocked"|"rolled-back";
+export function featureStates(doc:MultiStudio,rollback:number|null=null):Map<string,HistoryState>{
+ const items=orderedFeatures(doc),cut=rollback===null?items.length:rollback;
+ if(!Number.isInteger(cut)||cut<0||cut>items.length)throw Error("Invalid rollback position.");
+ const suppressed=new Set(doc.suppressedFeatures??[]),states=new Map<string,HistoryState>();
+ for(const [i,item] of items.entries())states.set(item.id,i>=cut?"rolled-back":suppressed.has(item.id)?"suppressed":item.dependencies.some(id=>states.get(id)!=="active")?"blocked":"active");
+ return states;
+}
+export function setFeatureSuppression(doc:MultiStudio,id:string,suppressed:boolean):MultiStudio{
+ if(!featureItems(doc).some(x=>x.id===id))throw Error("Feature missing.");
+ const ids=new Set(doc.suppressedFeatures??[]);if(suppressed)ids.add(id);else ids.delete(id);
+ return {...doc,suppressedFeatures:[...ids]};
+}
+export function assertActiveFeature(doc:MultiStudio,id:string){
+ const state=featureStates(doc).get(id);
+ if(state!=="active")throw Error(state==="suppressed"?"Feature is suppressed.":state==="blocked"?"Feature has a suppressed dependency.":"Feature is unavailable.");
+}

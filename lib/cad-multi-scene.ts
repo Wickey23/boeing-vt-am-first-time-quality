@@ -1,3 +1,4 @@
+import {featureStates} from "./cad-feature-history";
 import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 import {boundsOfPoints,type Axis3,type Bounds3} from "./assembly-placement";
 import {planStudioChain} from "./cad-boolean-chain";
@@ -52,5 +53,10 @@ export function prepareMultiScene(doc:MultiStudio):MultiScene{
 }
 export function visibleMultiScene(scene:MultiScene,hidden:readonly string[],isolated:string|null):MultiScene{
  const components=scene.components.filter(c=>isolated?c.id===isolated:!hidden.includes(c.id));
+ return {...scene,components,bounds:sceneBounds(components),totalTriangles:components.reduce((n,c)=>n+c.triangles,0)};
+}
+
+export function rollbackMultiScene(doc:MultiStudio,scene:MultiScene,position:number|null):MultiScene{
+ const states=featureStates(doc,position),components=scene.components.filter(c=>states.get(c.id)==="active");
  return {...scene,components,bounds:sceneBounds(components),totalTriangles:components.reduce((n,c)=>n+c.triangles,0)};
 }

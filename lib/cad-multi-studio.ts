@@ -5,11 +5,11 @@ import {readSketchReference,XY_REFERENCE,exportReferenceBody,type SketchReferenc
 import {readExtrusionEnd,extrusionGeometryReference,type ExtrusionEnd} from "./cad-extrusion-end";
 import {readFaceTermination,resolveFaceDepth,targetGeometrySignature,type FaceTermination,type CommittedFaceTermination} from "./cad-extrusion-target";
 import {readExtrusionOptions,extrusionGeometryPart,type ExtrusionOptions} from "./cad-extrusion-draft";
-import {normalizeFeatureOrder,validateFeatureOrder} from "./cad-feature-history";
+import {assertActiveFeature,normalizeFeatureOrder,validateFeatureOrder} from "./cad-feature-history";
 export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
 export type StudioBody={id:string;part:CadPart;reference?:SketchReference;extrusionEnd?:ExtrusionEnd;extrusionOptions?:ExtrusionOptions;faceTermination?:CommittedFaceTermination;source?:{sketchId:string;revision:number}};
 export type BooleanFeature={id:string;name:string;kind:"union"|"subtract"|"intersect";target:string;tool:string};
-export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[];featureOrder?:string[]};
+export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[];featureOrder?:string[];suppressedFeatures?:string[]};
 export const EMPTY_MULTI:MultiStudio={schema:"orientai.multi-studio.v1",name:"Multi-body study",sketches:[],bodies:[]};
 const idOk=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=100;
 const nameOk=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=80;
@@ -88,6 +88,11 @@ export function readMultiStudio(value:unknown,reconcileOrder=false):MultiStudio{
   if(!Array.isArray(d.featureOrder)||d.featureOrder.length>52||d.featureOrder.some(x=>!idOk(x)))throw Error("Invalid feature history.");
   result.featureOrder=reconcileOrder?normalizeFeatureOrder(result,d.featureOrder):validateFeatureOrder(result,d.featureOrder);
  }else if(reconcileOrder)result.featureOrder=normalizeFeatureOrder(result);
+ if(d.suppressedFeatures!==undefined){
+  const list=d.suppressedFeatures;
+  if(!Array.isArray(list)||list.length>52||list.some(x=>!idOk(x))||new Set(list).size!==list.length||(!reconcileOrder&&list.some(x=>!ids.has(x))))throw Error("Invalid suppressed feature list.");
+  result.suppressedFeatures=list.filter(x=>ids.has(x));
+ }
  return result;
 }
 function editHistory(d:MultiStudio,patch:Partial<MultiStudio>):MultiStudio{return readMultiStudio({...d,...patch,featureOrder:d.featureOrder??normalizeFeatureOrder(d)},true);}
@@ -121,11 +126,13 @@ function profile(s:NamedSketch){
 export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,sketchId?:string,extrusionEnd?:ExtrusionEnd):MultiStudio{
  const s=sketchId?d.sketches.find(x=>x.id===sketchId):undefined;
  if(sketchId&&!s)throw Error("Sketch missing.");
+ if(sketchId)assertActiveFeature(d,sketchId);
  const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
  return editHistory(d,{bodies:[...d.bodies,{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
 }
 export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm:number,end?:ExtrusionEnd,face?:FaceTermination|null,options?:ExtrusionOptions):MultiStudio{
  const b=d.bodies.find(b=>b.id===id);if(!b)throw Error("Body missing.");
+ assertActiveFeature(d,id);
  const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
  if(b.source&&!s)throw Error("Sketch missing.");
  const reference=s?s.reference:b.reference;
@@ -139,6 +146,7 @@ export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm
   if(!t||t.id===id)throw Error("Choose a distinct target body.");
   // Check cycles before inspecting target status.
   for(let x:StudioBody|undefined=t;x;x=x.faceTermination?d.bodies.find(y=>y.id===x!.faceTermination!.targetId):undefined)if(x.id===id)throw Error("Extrusion face dependency cycle.");
+  assertActiveFeature(d,t.id);
   if(linkedBodyStatus(d,t)==="stale")throw Error("Regenerate the stale target first.");
   const resolved=resolveFaceDepth(part,reference,t,spec);part=validateCadPart({...part,depthMm:resolved});
   extrusionEnd={kind:"forward"};faceTermination={...spec,targetSignature:targetGeometrySignature(t)};
@@ -172,6 +180,7 @@ export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
 }
 export function verifyStudioBody(d:MultiStudio,id:string){
  const b=d.bodies.find(x=>x.id===id);if(!b)throw Error("Body missing.");
+ assertActiveFeature(d,id);
  if(linkedBodyStatus(d,b)==="stale")throw Error("Regenerate the stale linked body before export.");
  return exportReferenceBody(extrusionGeometryPart(b.part,b.extrusionEnd,b.extrusionOptions),extrusionGeometryReference(b.reference,b.part.depthMm,b.extrusionEnd,b.extrusionOptions?.startOffsetMm));
 }

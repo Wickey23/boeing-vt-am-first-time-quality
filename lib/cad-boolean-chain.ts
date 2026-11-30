@@ -1,3 +1,4 @@
+import {assertActiveFeature} from "./cad-feature-history";
 import {readBox,checkBooleanEvidence,type Box,type BooleanKind,type BooleanPlan,type BooleanKernel} from "./cad-precision-boolean";
 import {primitiveForBody,readAxialCylinder,readRotatedBox,readOrientedBox,type OrientedBox,type RotatedBox,type AxialCylinder} from "./cad-boolean-primitives";
 import {analyzeOrientedStages} from "./cad-oriented-boolean";
@@ -13,10 +14,12 @@ type Evidence=Pick<BooleanPlan,"expectedVolumeMm3"|"expectedBounds">;
 export type ChainPlan=Evidence&{nodes:Node[];root:string;stages:Record<string,Evidence>;operationCount:number;curved?:boolean};
 const ROOT="@result";
 export function planStudioChain(doc:MultiStudio,kind:BooleanKind,target:string,tool:string,editingId=""){
+ if(editingId)assertActiveFeature(doc,editingId);
  const nodes:Node[]=[],visiting=new Set<string>(),done=new Set<string>();
  function visit(id:string){
   if(id===editingId||visiting.has(id))throw Error("Boolean dependency cycle.");
   if(done.has(id))return;
+  assertActiveFeature(doc,id);
   if(id===ROOT)throw Error("Reserved operand ID.");
   const b=doc.bodies.find(b=>b.id===id);
   if(b){const p=primitiveForBody(doc,b);nodes.push(p.kind==="box"?{id,kind:"box",box:p}:p.kind==="rotated-box"?{id,kind:"rotated-box",box:p}:p.kind==="oriented-box"?{id,kind:"oriented-box",box:p}:{id,kind:"cylinder",cylinder:p});}
