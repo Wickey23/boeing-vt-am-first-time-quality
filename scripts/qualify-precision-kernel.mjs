@@ -203,4 +203,18 @@ for(const [name,kind,expected,expectedBounds] of [
  const bytes=Buffer.from(await result.step.arrayBuffer());await writeFile("precision-qualification/"+name+".step",bytes);
  report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:evidence.volumeMm3,relativeError:Math.abs(evidence.volumeMm3-expected)/expected,operationCount:1,expectedBounds,nativeBounds:result.bounds,importedBounds:evidence.bounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});console.log(name,"passed");}finally{imported.delete();}
 }
+for(const [name,kind,expected,expectedBounds] of [
+ ["unequal-crossing-intersection","intersect",12.160319905383187,[[-2,-1,-1],[2,1,1]]],
+ ["unequal-crossing-hole","subtract",32*Math.PI-12.160319905383187,[[-2,-2,-4],[2,2,4]]]
+ ]){
+ const a={id:"a",kind:"cylinder",cylinder:{kind:"cylinder",origin:[0,0,-4],direction:[0,0,1],radiusMm:2,heightMm:8}},b={id:"b",kind:"cylinder",cylinder:{kind:"cylinder",origin:[-4,0,0],direction:[1,0,0],radiusMm:1,heightMm:8}};
+ const plan=analyzeBooleanChain([a,b,{id:"r",kind,target:"a",tool:"b"}],"r");
+ assert.ok(Math.abs(plan.expectedVolumeMm3-expected)<1e-8);
+ for(let i=0;i<2;i++)for(let j=0;j<3;j++)assert.ok(Math.abs(plan.expectedBounds[i][j]-expectedBounds[i][j])<1e-8);
+ const result=buildBooleanChain(plan,replicadBooleanKernel(replicad)),imported=await replicad.importSTEP(result.step);
+ try{const evidence={volumeMm3:replicad.measureVolume(imported),...inspectBooleanBody(imported)};checkBooleanEvidence(plan,evidence);
+ const mesh=imported.mesh({tolerance:.002,angularTolerance:.05});validateBooleanPreview(plan,Array.from(mesh.vertices),Array.from(mesh.triangles));
+ const bytes=Buffer.from(await result.step.arrayBuffer());await writeFile("precision-qualification/"+name+".step",bytes);
+ report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:evidence.volumeMm3,relativeError:Math.abs(evidence.volumeMm3-expected)/expected,operationCount:1,expectedBounds,nativeBounds:result.bounds,importedBounds:evidence.bounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});console.log(name,"passed");}finally{imported.delete();}
+}
 await writeFile("precision-qualification/report.json",JSON.stringify({runtime:"replicad 1.2.1 / replicad-opencascadejs 1.2.1",boundsToleranceMm,volumeRelativeTolerance:PRECISION_VOLUME_TOLERANCE,booleanOwnership:"verified-cut-and-fuse",fixtures:report},null,2));
