@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import {simulateMovingSource,validateMovingInputs,type MovingInputs} from "../lib/lpbf-moving-source";
+import {simulateMovingSource,validateMovingInputs,MOVING_SOURCE_VERSION,IMPORTED_MOVING_SOURCE_VERSION,type MovingInputs} from "../lib/lpbf-moving-source";
 import type {LpbfProbePoint,LpbfResult} from "../lib/lpbf-transient";
 import type {ScanPlan} from "../lib/lpbf-scan-plan";
 type Request={
@@ -14,7 +14,7 @@ self.onmessage=async(event:MessageEvent<Request>)=>{
   const actual=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
   if(actual!==partHash)throw Error("Thermal probe STL differs from approved baseline part.");
   validateMovingInputs(inputs);
-  if(baseline.engine!==(scanPlan?"lpbf-imported-enthalpy-0.1":"lpbf-raster-enthalpy-0.1"))
+  if(baseline.engine!==(scanPlan?IMPORTED_MOVING_SOURCE_VERSION:MOVING_SOURCE_VERSION))
    throw Error("Thermal probe mode does not match approved baseline.");
   for(const [key,value] of Object.entries(baseline.inputs)){
    if((inputs as unknown as Record<string,number>)[key]!==value)

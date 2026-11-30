@@ -2,7 +2,7 @@ import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 import {validateCadPart,type CadPart} from "./native-cad-part";
 import {verifiedCadExport} from "./cad-mesh-verification";
 import {validatePlacement,placePoint,boundsOfPoints,boundsPair,type Placement,type Axis3} from "./assembly-placement";
-import {validateAssemblyMates,solveAssemblyMate,type AssemblyMate} from "./assembly-mates";
+import {validateAssemblyMates,solveAssemblyMate,mateAtPosition,type AssemblyMate} from "./assembly-mates";
 export type AssemblyComponent={id:string;name:string;part:CadPart;placement:Placement;fixed:boolean};
 export type AssemblyDocument={schema:1;name:string;components:AssemblyComponent[];mates?:AssemblyMate[]};
 export const EMPTY_ASSEMBLY:AssemblyDocument={schema:1,name:"Untitled assembly",components:[]};
@@ -50,5 +50,13 @@ export function prepareAssembly(value:AssemblyDocument){
  });
  const pairs=components.flatMap((a,i)=>components.slice(i+1).map(b=>({aId:a.id,bId:b.id,...boundsPair(a.bounds,b.bounds)})));
  const bounds=components.length?boundsOfPoints(components.flatMap(c=>[c.bounds.min,c.bounds.max])):null;
- return {components,pairs,bounds,totalTriangles,mateEvidence:solved.evidence,solvedDocument:a,limitation:"World axis-aligned bounding boxes only. Overlap is possible interference, not actual collision; separation is a conservative broad-phase result for the represented tessellation. Fixed-reference local coordinate mates only; no general face constraint solver, Boolean union, clearance certification, contact mechanics or assembly manufacturing simulation."};
+ return {components,pairs,bounds,totalTriangles,mateEvidence:solved.evidence,solvedDocument:a,limitation:"World axis-aligned bounding boxes only. Overlap is possible interference, not actual collision; separation is a conservative broad-phase result for the represented tessellation. Fixed-reference local coordinate mates and bounded single-axis joints only; sampled pose screening is not continuous collision detection; no general face constraint solver, Boolean union, clearance certification, contact mechanics or assembly manufacturing simulation."};
+}
+
+/** Move one bounded joint and solve its fixed-reference relationship; no other mate is changed. */
+export function setAssemblyJointPosition(value:AssemblyDocument,id:string,position:number){
+ const a=readAssembly(value),mate=a.mates?.find(m=>m.id===id);
+ if(!mate)throw Error("Unknown joint.");
+ const next=mateAtPosition(mate,position);
+ return solveAssemblyMates({...a,mates:a.mates!.map(m=>m.id===id?next:m)}).document;
 }
