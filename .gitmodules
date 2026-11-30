@@ -1,0 +1,3 @@
+[submodule "external/FreeShape"]
+	path = external/FreeShape
+	url = https://github.com/richiewillmott/FreeShape.git
