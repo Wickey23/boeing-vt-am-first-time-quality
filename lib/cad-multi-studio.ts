@@ -6,7 +6,8 @@ import {readExtrusionEnd,extrusionGeometryReference,type ExtrusionEnd} from "./c
 import {readFaceTermination,resolveFaceDepth,targetGeometrySignature,type FaceTermination,type CommittedFaceTermination} from "./cad-extrusion-target";
 import {readExtrusionOptions,extrusionGeometryPart,type ExtrusionOptions} from "./cad-extrusion-draft";
 import {assertActiveFeature,normalizeFeatureOrder,validateFeatureOrder} from "./cad-feature-history";
-export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference};
+import {readSketchAttachment,sketchFaceFrame,type SketchAttachment,type SketchFaceKey} from "./cad-sketch-attachment";
+export type NamedSketch={id:string;name:string;revision:number;geometry:SketchDocument;constraints:Constraint[];reference?:SketchReference;attachment?:SketchAttachment};
 export type StudioBody={id:string;part:CadPart;reference?:SketchReference;extrusionEnd?:ExtrusionEnd;extrusionOptions?:ExtrusionOptions;faceTermination?:CommittedFaceTermination;source?:{sketchId:string;revision:number}};
 export type BooleanFeature={id:string;name:string;kind:"union"|"subtract"|"intersect";target:string;tool:string};
 export type MultiStudio={schema:"orientai.multi-studio.v1";name:string;sketches:NamedSketch[];bodies:StudioBody[];booleans?:BooleanFeature[];featureOrder?:string[];suppressedFeatures?:string[]};
@@ -39,7 +40,7 @@ export function readMultiStudio(value:unknown,reconcileOrder=false):MultiStudio{
  if(!d||d.schema!=="orientai.multi-studio.v1"||!nameOk(d.name)||!Array.isArray(d.sketches)||!Array.isArray(d.bodies)||d.sketches.length>16||d.bodies.length>12)throw Error("Invalid multi-body document or item limit exceeded.");
  const ids=new Set<string>();
  const addId=(id:string)=>{if(!idOk(id)||ids.has(id))throw Error("Duplicate or invalid document item ID.");ids.add(id);};
- const sketches=d.sketches.map(s=>{if(!s||!nameOk(s.name)||!revisionOk(s.revision))throw Error("Invalid named sketch.");addId(s.id);return {id:s.id,name:s.name,revision:s.revision,geometry:validateSketch(s.geometry),constraints:checkConstraints(s.constraints),...(s.reference===undefined?{}:{reference:readSketchReference(s.reference)})};});
+ const sketches=d.sketches.map(s=>{if(!s||!nameOk(s.name)||!revisionOk(s.revision))throw Error("Invalid named sketch.");addId(s.id);return {id:s.id,name:s.name,revision:s.revision,geometry:validateSketch(s.geometry),constraints:checkConstraints(s.constraints),...(s.reference===undefined?{}:{reference:readSketchReference(s.reference)}),...(s.attachment===undefined?{}:{attachment:readSketchAttachment(s.attachment)})};});
  const bodies=d.bodies.map(b=>{
   if(!b)throw Error("Invalid body.");addId(b.id);const part=validateCadPart(b.part);
   const source=b.source,reference=b.reference===undefined?undefined:readSketchReference(b.reference);
@@ -68,6 +69,11 @@ export function readMultiStudio(value:unknown,reconcileOrder=false):MultiStudio{
    if(Math.abs(depth-b.part.depthMm)>1e-7)throw Error("Committed face extrusion depth does not match its target.");
   }
  }
+ for(const s of sketches){
+  if(!s.attachment)continue;
+  const b=byBody.get(s.attachment.bodyId);if(!b||!s.reference)throw Error("Sketch attachment parent or reference missing.");
+  if(targetGeometrySignature(b)===s.attachment.signature&&JSON.stringify(sketchFaceFrame(b,s.attachment.face))!==JSON.stringify(s.reference))throw Error("Attached sketch frame does not match its face.");
+ }
  const raw=d.booleans;
  if(raw!==undefined&&(!Array.isArray(raw)||raw.length>24))throw Error("Invalid Boolean feature list.");
  const booleans=raw?.map(f=>{
@@ -87,7 +93,7 @@ export function readMultiStudio(value:unknown,reconcileOrder=false):MultiStudio{
  if(d.featureOrder!==undefined){
   if(!Array.isArray(d.featureOrder)||d.featureOrder.length>52||d.featureOrder.some(x=>!idOk(x)))throw Error("Invalid feature history.");
   result.featureOrder=reconcileOrder?normalizeFeatureOrder(result,d.featureOrder):validateFeatureOrder(result,d.featureOrder);
- }else if(reconcileOrder)result.featureOrder=normalizeFeatureOrder(result);
+ }else if(reconcileOrder||sketches.some(s=>s.attachment))result.featureOrder=normalizeFeatureOrder(result);
  if(d.suppressedFeatures!==undefined){
   const list=d.suppressedFeatures;
   if(!Array.isArray(list)||list.length>52||list.some(x=>!idOk(x))||new Set(list).size!==list.length||(!reconcileOrder&&list.some(x=>!ids.has(x))))throw Error("Invalid suppressed feature list.");
@@ -97,12 +103,35 @@ export function readMultiStudio(value:unknown,reconcileOrder=false):MultiStudio{
 }
 function editHistory(d:MultiStudio,patch:Partial<MultiStudio>):MultiStudio{return readMultiStudio({...d,...patch,featureOrder:d.featureOrder??normalizeFeatureOrder(d)},true);}
 export function addNamedSketch(d:MultiStudio,id:string,name:string):MultiStudio{return editHistory(d,{sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[]}]});}
+export function addFaceSketch(d:MultiStudio,id:string,name:string,bodyId:string,face:SketchFaceKey,signature:string):MultiStudio{
+ const b=d.bodies.find(b=>b.id===bodyId);if(!b)throw Error("Sketch attachment parent missing.");
+ assertActiveFeature(d,bodyId);
+ if(linkedBodyStatus(d,b)==="stale"||targetGeometrySignature(b)!==signature)throw Error("Select a current verified face.");
+ const reference=sketchFaceFrame(b,face),attachment=readSketchAttachment({bodyId,face,signature});
+ verifyStudioBody(d,bodyId);
+ return editHistory(d,{sketches:[...d.sketches,{id,name,revision:1,geometry:EMPTY_SKETCH,constraints:[],reference,attachment}]});
+}
+export function attachedSketchStatus(d:MultiStudio,s:NamedSketch):"independent"|"current"|"stale"{
+ if(!s.attachment)return "independent";
+ const b=d.bodies.find(b=>b.id===s.attachment!.bodyId);
+ return !b||linkedBodyStatus(d,b)==="stale"||targetGeometrySignature(b)!==s.attachment.signature?"stale":"current";
+}
+export function refreshFaceSketch(d:MultiStudio,id:string):MultiStudio{
+ const s=d.sketches.find(s=>s.id===id);if(!s?.attachment)throw Error("Select an attached sketch.");
+ assertActiveFeature(d,id);
+ const b=d.bodies.find(b=>b.id===s.attachment!.bodyId);if(!b||linkedBodyStatus(d,b)==="stale")throw Error("Regenerate the parent body first.");
+ const reference=sketchFaceFrame(b,s.attachment.face),attachment=readSketchAttachment({...s.attachment,signature:targetGeometrySignature(b)});
+ verifyStudioBody(d,b.id);
+ if(JSON.stringify(reference)===JSON.stringify(s.reference)&&attachment.signature===s.attachment.signature)return d;
+ return readMultiStudio({...d,sketches:d.sketches.map(x=>x.id===id?{...x,reference,attachment,revision:x.revision+1}:x)});
+}
 export function updateNamedSketch(d:MultiStudio,id:string,geometry:SketchDocument,constraints:Constraint[]):MultiStudio{
  if(!d.sketches.some(s=>s.id===id))throw Error("Sketch missing.");
  return readMultiStudio({...d,sketches:d.sketches.map(s=>s.id===id?{...s,geometry,constraints,revision:s.revision+1}:s)});
 }
 export function setNamedSketchReference(d:MultiStudio,id:string,reference:SketchReference):MultiStudio{
  const s=d.sketches.find(x=>x.id===id);if(!s)throw Error("Sketch missing.");
+ if(s.attachment)throw Error("Refresh the attached face rather than changing its reference plane.");
  const frame=readSketchReference(reference);
  if(JSON.stringify(frame)===JSON.stringify(s.reference??XY_REFERENCE))return d;
  return readMultiStudio({...d,sketches:d.sketches.map(x=>x.id===id?{...x,reference:frame,revision:x.revision+1}:x)});
@@ -112,7 +141,7 @@ export function renameNamedSketch(d:MultiStudio,id:string,name:string):MultiStud
  return readMultiStudio({...d,sketches:d.sketches.map(s=>s.id===id?{...s,name}:s)});
 }
 export function linkedBodyStatus(d:MultiStudio,b:StudioBody):"independent"|"current"|"stale"{
- if(b.source&&d.sketches.find(s=>s.id===b.source!.sketchId)?.revision!==b.source.revision)return "stale";
+ if(b.source){const s=d.sketches.find(s=>s.id===b.source!.sketchId);if(!s||s.revision!==b.source.revision||attachedSketchStatus(d,s)==="stale")return "stale";}
  if(b.faceTermination){
   const t=d.bodies.find(x=>x.id===b.faceTermination!.targetId);
   if(!t||linkedBodyStatus(d,t)==="stale"||targetGeometrySignature(t)!==b.faceTermination.targetSignature)return "stale";
@@ -127,6 +156,7 @@ export function addStudioBody(d:MultiStudio,id:string,name:string,depthMm:number
  const s=sketchId?d.sketches.find(x=>x.id===sketchId):undefined;
  if(sketchId&&!s)throw Error("Sketch missing.");
  if(sketchId)assertActiveFeature(d,sketchId);
+ if(s&&attachedSketchStatus(d,s)==="stale")throw Error("Refresh the attached sketch face first.");
  const part=validateCadPart({...DEFAULT_CAD_PART,name,depthMm,...(s?profile(s):{})});const reference=s?.reference;exportReferenceBody(part,extrusionGeometryReference(reference,part.depthMm,extrusionEnd));
  return editHistory(d,{bodies:[...d.bodies,{id,part,...(extrusionEnd?{extrusionEnd}:{}),...(reference?{reference}:{}),...(s?{source:{sketchId:s.id,revision:s.revision}}:{})}]});
 }
@@ -135,6 +165,7 @@ export function regenerateStudioBody(d:MultiStudio,id:string,name:string,depthMm
  assertActiveFeature(d,id);
  const s=b.source?d.sketches.find(s=>s.id===b.source!.sketchId):undefined;
  if(b.source&&!s)throw Error("Sketch missing.");
+ if(s&&attachedSketchStatus(d,s)==="stale")throw Error("Refresh the attached sketch face first.");
  const reference=s?s.reference:b.reference;
  const requested=face===null?undefined:face??(end===undefined?b.faceTermination:undefined);
  const extrusionOptions=options===undefined?b.extrusionOptions:readExtrusionOptions(options);
@@ -172,6 +203,7 @@ export function removeBooleanFeature(d:MultiStudio,id:string):MultiStudio{
  return editHistory(d,{booleans:d.booleans.filter(f=>f.id!==id)});
 }
 export function removeStudioItem(d:MultiStudio,id:string):MultiStudio{
+ if(d.sketches.some(s=>s.attachment?.bodyId===id))throw Error("Remove dependent face sketches before deleting this body.");
  if(d.bodies.some(b=>b.faceTermination?.targetId===id))throw Error("Remove dependent face extrusions before deleting this target.");
  if(d.booleans?.some(f=>f.target===id||f.tool===id))throw Error("Remove dependent Boolean features before deleting this body.");
  if(d.bodies.some(b=>b.source?.sketchId===id))throw Error("Remove dependent bodies before deleting this sketch.");

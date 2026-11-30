@@ -3,7 +3,7 @@ export type FeatureKind="sketch"|"extrusion"|"boolean";
 export type HistoryItem={id:string;name:string;kind:FeatureKind;dependencies:string[]};
 export function featureItems(doc:MultiStudio):HistoryItem[]{
  return [
-  ...doc.sketches.map(s=>({id:s.id,name:s.name,kind:"sketch" as const,dependencies:[]})),
+  ...doc.sketches.map(s=>({id:s.id,name:s.name,kind:"sketch" as const,dependencies:s.attachment?[s.attachment.bodyId]:[]})),
   ...doc.bodies.map(b=>({id:b.id,name:b.part.name,kind:"extrusion" as const,dependencies:[...new Set([b.source?.sketchId,b.faceTermination?.targetId].filter((x):x is string=>!!x))]})),
   ...(doc.booleans??[]).map(f=>({id:f.id,name:f.name,kind:"boolean" as const,dependencies:[f.target,f.tool]}))
  ];
