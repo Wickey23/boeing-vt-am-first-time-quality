@@ -1,6 +1,13 @@
 name: Experimental precision kernel qualification
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/cad-precision-kernel.ts'
+      - 'lib/cad-replicad-adapter.ts'
+      - 'scripts/qualify-precision-kernel.mjs'
+      - '.github/workflows/precision-qualification.yml'
   push:
     branches: [main]
     paths:
@@ -29,8 +36,9 @@ jobs:
       - name: Execute native CAD to STEP qualification
         run: node --import tsx scripts/qualify-precision-kernel.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: precision-kernel-qualification
           path: precision-qualification/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14

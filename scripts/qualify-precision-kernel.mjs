@@ -58,9 +58,19 @@ const fixtures=[
  ["combined",{...DEFAULT_CAD_PART,holeDiameterMm:4,holes:[seed],surfaceFeatures:[{id:"b",kind:"boss",xMm:10,yMm:0,diameterMm:6,heightMm:3}]}]
 ];
 await mkdir("precision-qualification",{recursive:true});
+const independentVolumes={
+ box:40*30*8,
+ cylinder:Math.PI*15**2*8,
+ "through-hole":40*30*8-Math.PI*4**2*8,
+ "blind-pocket":40*30*8-Math.PI*4**2*3,
+ boss:40*30*8+Math.PI*4**2*3,
+ mirror:40*30*8-2*Math.PI*2**2*8,
+ combined:40*30*8-2*Math.PI*2**2*8+Math.PI*3**2*3
+};
 const report=[];
 for(const [name,part] of fixtures){
- const plan=precisionPlan(part),expected=plan.nominalVolumeMm3;
+ const plan=precisionPlan(part),expected=independentVolumes[name];
+ assert.ok(Math.abs(plan.nominalVolumeMm3-expected)<=1e-8*expected,name+" independent analytical volume mismatch");
  const p=plan.base;
  const expectedBounds=p.kind==="box"?[p.min.slice(),p.max.slice()]:[[p.origin[0]-p.radiusMm,p.origin[1]-p.radiusMm,p.origin[2]],[p.origin[0]+p.radiusMm,p.origin[1]+p.radiusMm,p.origin[2]+p.heightMm]];
  for(const op of plan.operations)if(op.kind==="fuse"&&op.tool.kind==="cylinder")expectedBounds[1][2]=Math.max(expectedBounds[1][2],op.tool.origin[2]+op.tool.heightMm);
@@ -79,6 +89,7 @@ for(const [name,part] of fixtures){
   await writeFile("precision-qualification/"+name+".step",bytes);
   report.push({name,nominalVolumeMm3:expected,kernelVolumeMm3:result.volumeMm3,reimportedVolumeMm3:roundTrip,relativeError,operationCount:result.operationCount,expectedBounds,nativeBounds,importedBounds,solidCount:1,stepSha256:createHash("sha256").update(bytes).digest("hex")});
   console.log(name,"passed",relativeError);
+  await writeFile("precision-qualification/partial-report.json",JSON.stringify({status:"incomplete until all fixtures pass",fixtures:report},null,2));
  }finally{imported.delete();}
 }
 await writeFile("precision-qualification/report.json",JSON.stringify({runtime:"replicad 1.2.1 / replicad-opencascadejs 1.2.1",boundsToleranceMm,volumeRelativeTolerance:PRECISION_VOLUME_TOLERANCE,booleanOwnership:"verified-cut-and-fuse",fixtures:report},null,2));
