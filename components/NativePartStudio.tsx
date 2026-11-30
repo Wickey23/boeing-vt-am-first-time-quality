@@ -266,7 +266,7 @@ export default function NativePartStudio(){
     {!focus&&<p style={{fontSize:12}}>Zero hole diameter disables the hole. All dimensions are millimeters. This first CAD implementation generates tessellated solid geometry, not a precise B-rep or STEP model.</p>}
     {dirty&&<p role="status">Unapplied changes. Regenerate before export or analysis.</p>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-    {!focus&&<details className="cadEvidence"><summary>AI design assistant</summary><CadAssistant current={draft} onDraft={part=>{setDraft(part);setPreviewDraft(true);setNotice("Proposal loaded. Review the draft preview and regenerate to apply.");setError("");}}/></details>}
+    {!focus&&<details className="cadEvidence"><summary>AI design assistant</summary><CadAssistant current={draft} onDraft={part=>{verifiedCadExport(part);setDraft(part);setPreviewDraft(true);setNotice("Verified command transaction loaded. Review the draft preview and regenerate to apply.");setError("");}}/></details>}
    </section>
   </div>
   <CadDocumentTabs kind="part" dirty={unsaved} status={dirty?"Uncommitted draft":unsaved?"Committed · not saved":`Revision ${index+1} · ${meshResult?.part===current?"Geometry checked":"Review geometry"}`}/>
