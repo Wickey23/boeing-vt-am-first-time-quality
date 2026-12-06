@@ -8,6 +8,8 @@ on:
       - 'lib/**'
       - 'workers/**'
       - 'tests/**'
+      - 'scripts/core-synthetic-evaluate.ts'
+      - 'scripts/generate-core-synthetic-data.ts'
       - 'package*.json'
       - 'playwright.config.ts'
       - '.github/workflows/core-acceptance.yml'
@@ -18,6 +20,8 @@ on:
       - 'lib/**'
       - 'workers/**'
       - 'tests/**'
+      - 'scripts/core-synthetic-evaluate.ts'
+      - 'scripts/generate-core-synthetic-data.ts'
       - 'package*.json'
       - 'playwright.config.ts'
       - '.github/workflows/core-acceptance.yml'
@@ -37,7 +41,17 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Core numerical regressions
-        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts
+        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts tests/core-synthetic-scenarios.test.ts
+      - name: Generate reproducible synthetic dataset
+        if: ${{ !cancelled() }}
+        run: node --import tsx scripts/generate-core-synthetic-data.ts
+      - name: Publish synthetic dataset for inspection
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: orientai-core-synthetic-data
+          path: artifacts/core-synthetic/
+          if-no-files-found: error
       - name: TypeScript
         run: npm run typecheck
       - name: Production build
