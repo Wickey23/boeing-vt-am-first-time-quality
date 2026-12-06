@@ -6,7 +6,8 @@ import {usePartInspection} from "@/components/PartInspection";
 import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
 import StudioCanvasFallback from "./StudioCanvasFallback";
 import RiskPreflight from "./RiskPreflight";
-import {DEFAULT_SETTINGS} from "@/lib/analysis-workspace";
+import {DEFAULT_SETTINGS,type Settings} from "@/lib/analysis-workspace";
+import {SYNTHETIC_SCENARIOS,SYNTHETIC_DATA_NOTICE,scenarioFromFilename,syntheticFilename,scenarioBytes,matchingScenarioSettings} from "@/lib/core-synthetic-scenarios";
 import {completedPart} from "@/lib/engineering-journey";
 import {createOrientaiBenchmarkStl,ORIENTAI_BENCHMARKS,type BenchmarkPart} from "@/lib/orientai-benchmark-parts";
 import type {LpbfPreflight} from "@/lib/lpbf-risk-preflight";
@@ -23,6 +24,11 @@ export default function CoreStudy(){
  const [step,setStep]=useState(0);
  const [url,setUrl]=useState<string>();
  const [hash,setHash]=useState<string|null>(null);
+ const [verifiedSynthetic,setVerifiedSynthetic]=useState<{file:File;sha:string}|null>(null);
+ const [scenarioId,setScenarioId]=useState("unsupported-bridge--ample--45");
+ const scenario=a.file&&verifiedSynthetic?.file===a.file&&verifiedSynthetic.sha===hash?scenarioFromFilename(a.file.name):undefined;
+ const synthetic=Boolean(a.file&&verifiedSynthetic?.file===a.file&&verifiedSynthetic.sha===hash);
+ const scenarioMatches=Boolean(scenario&&matchingScenarioSettings(scenario,a.settings));
  const [highlight,setHighlight]=useState<number[]>([]);
  const [showOverhangs,setShowOverhangs]=useState(false);
  const [risk,setRisk]=useState<LpbfPreflight|null>(null);
@@ -39,28 +45,31 @@ export default function CoreStudy(){
  const rotation=step>=2?selected?.rotation??zero:zero;
  const currentRisk=Boolean(run&&risk&&hash===risk.sourceSha256&&risk.unitScaleToMm===a.settings.unitScale&&selected&&(["x","y","z"] as const).every(k=>risk.rotationDeg[k]===selected.rotation[k]&&risk.assumedEnvelopeMm[k]===a.settings[k])&&risk.overhangThresholdDeg===a.settings.overhangDeg);
  useEffect(()=>{
-  setHash(null);setRisk(null);setHighlight([]);setExported(false);
+  setHash(null);setVerifiedSynthetic(null);setRisk(null);setHighlight([]);setExported(false);
   if(!a.file){setUrl(undefined);return;}
   const object=URL.createObjectURL(a.file);setUrl(object);
   let live=true;
-  void a.file.arrayBuffer().then(b=>crypto.subtle.digest("SHA-256",b)).then(b=>{if(live)setHash(Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join(""));}).catch(()=>{if(live)setError("Cannot verify STL identity in this browser.");});
+  const file=a.file;
+  const digest=async(b:ArrayBuffer)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");
+  void (async()=>{const actual=await digest(await file.arrayBuffer());if(!live)return;setHash(actual);const named=scenarioFromFilename(file.name);const basic=ORIENTAI_BENCHMARKS.find(b=>b.id+".stl"===file.name);const expected=named?scenarioBytes(named):basic?createOrientaiBenchmarkStl(basic.id):null;if(expected&&await digest(expected)===actual&&live)setVerifiedSynthetic({file,sha:actual});})().catch(()=>{if(live)setError("Cannot verify STL identity in this browser.");});
   return()=>{live=false;URL.revokeObjectURL(object);};
  },[a.file]);
  useEffect(()=>{setRisk(null);setHighlight([]);setExported(false);},[a.settings,a.selected,a.result]);
  const gates=[Boolean(a.file),confirmed&&validMesh&&Boolean(hash),Boolean(run&&selected),currentRisk];
  function go(i:number){if(i<3){setRisk(null);setExported(false);}setStep(i);setHighlight([]);setShowOverhangs(false);setError("");}
- function load(f:File|undefined){
+ function load(f:File|undefined,settings:Settings=DEFAULT_SETTINGS){
   if(!f)return;
   if(!a.ready){setError("Local workspace is loading.");return;}
   if(!/\.stl$/i.test(f.name)||!f.size||f.size>20*1024*1024){setError("Choose a nonempty STL file, up to 20 MB.");return;}
   if(a.file&&!window.confirm("Replace the active local study? Export its evidence first if needed."))return;
-  a.restoreProject({projectName:f.name.replace(/\.stl$/i,""),file:f,settings:{...DEFAULT_SETTINGS},result:null,selected:null});
+  a.restoreProject({projectName:f.name.replace(/\.stl$/i,""),file:f,settings:{...settings},result:null,selected:null});
   setHash(null);setRisk(null);setExported(false);go(1);
  }
  function sample(id:BenchmarkPart){try{load(new File([createOrientaiBenchmarkStl(id)],id+".stl",{type:"model/stl"}));}catch(e){setError(e instanceof Error?e.message:"Could not load benchmark.");}}
+ function loadScenario(){const s=SYNTHETIC_SCENARIOS.find(s=>s.id===scenarioId);if(s)load(new File([scenarioBytes(s)],syntheticFilename(s),{type:"model/stl"}),s.settings);}
  function report(){
   if(!run||!selected||!risk||!currentRisk||!inspect.data)return null;
-  return {schema:"orientai-core-1",originalCandidate:baseline??null,recommendedCandidate:recommended??null,generatedAt:new Date().toISOString(),qualification:"RESEARCH_ONLY",source:run.source,unitsConfirmed:confirmed,inspection:inspect.data,configuration:run.configuration,orientationMethod:run.method,selectedCandidate:selected,candidates:run.candidates,localizedRisk:risk,limitations:[notice,"Support volume is a geometric proxy, not generated support material.","Cross-sections are sampled geometry, not a qualified toolpath."]};
+  return {schema:"orientai-core-1",originalCandidate:baseline??null,recommendedCandidate:recommended??null,generatedAt:new Date().toISOString(),qualification:"RESEARCH_ONLY",dataProvenance:synthetic?"SYNTHETIC_GEOMETRY":"USER_SUPPLIED_UNVERIFIED_ORIGIN",syntheticScenario:scenario?{id:scenario.id,settingsMatch:scenarioMatches,expected:scenarioMatches?scenario.expected:null,notice:SYNTHETIC_DATA_NOTICE}:null,source:run.source,unitsConfirmed:confirmed,inspection:inspect.data,configuration:run.configuration,orientationMethod:run.method,selectedCandidate:selected,candidates:run.candidates,localizedRisk:risk,limitations:[notice,"Support volume is a geometric proxy, not generated support material.","Cross-sections are sampled geometry, not a qualified toolpath."]};
  }
  function json(){const data=report();if(!data)return;const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=u;link.download="orientai-core-evidence.json";link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setExported(true);}
  async function pdf(){
@@ -68,7 +77,7 @@ export default function CoreStudy(){
   try{
    const {jsPDF}=await import("jspdf");const doc=new jsPDF();let y=19;
    const write=(value:string,bold=false)=>{doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(bold?13:10);for(const line of doc.splitTextToSize(value.replace(/[^\x20-\x7e]/g," "),174) as string[]){if(y>275){doc.addPage();y=18;}doc.text(line,18,y);y+=bold?7:5;}y+=2;};
-   write("ORIENTAI | Pre-build geometric screening",true);write("RESEARCH ONLY - NOT MANUFACTURING APPROVAL");write("Source: "+data.source.fileName+" | SHA-256: "+data.source.fileHashSha256);write("Generated: "+data.generatedAt);
+   write("ORIENTAI | Pre-build geometric screening",true);write("RESEARCH ONLY - NOT MANUFACTURING APPROVAL");write("Source: "+data.source.fileName+" | SHA-256: "+data.source.fileHashSha256);write("Generated: "+data.generatedAt);write("Data provenance: "+data.dataProvenance);if(data.syntheticScenario){write("Scenario: "+data.syntheticScenario.id);write("Original synthetic settings match: "+(data.syntheticScenario.settingsMatch?"yes":"no"));write(data.syntheticScenario.notice);}
    write("Verified geometry",true);write("Dimensions (mm): "+Object.values(data.inspection.dimensions).map(fmt).join(" x ")+". Triangles: "+data.inspection.audit.triangles+". Open edges: "+data.inspection.audit.openEdges+". Nonmanifold edges: "+data.inspection.audit.nonManifoldEdges+".");for(const f of data.inspection.audit.findings)write(f.code+": "+f.message);
    write("Orientation selection",true);const c=data.selectedCandidate;write("Rank "+c.rank+" | "+c.id+" | rotation XYZ (deg): "+Object.values(c.rotation).map(fmt).join(", "));write("Height: "+fmt(c.buildHeightMm)+" mm; down-facing area: "+fmt(c.downFacingAreaMm2)+" mm2; support proxy: "+fmt(c.supportProxyMm3)+" mm3; envelope fit: "+(c.fitsEnvelope?"yes":"no"));write("Illustrative envelope (mm): "+[data.configuration.x,data.configuration.y,data.configuration.z].join(" x ")+"; angle: "+data.configuration.overhangDeg+" degrees.");
    if(data.originalCandidate){const b=data.originalCandidate;write("Original vs selected: height "+fmt(b.buildHeightMm)+" -> "+fmt(c.buildHeightMm)+" mm; support proxy "+fmt(b.supportProxyMm3)+" -> "+fmt(c.supportProxyMm3)+" mm3.");}
@@ -84,8 +93,8 @@ export default function CoreStudy(){
   <div className="ocGrid">
    <section className="ocViewer"><div className="ocViewerHead"><div><strong>Part preview</strong><small>{a.file?.name??"No STL loaded"}</small></div>{selected&&step>=2&&<span>Rank {selected.rank}</span>}</div><div className="ocCanvas">{url&&inspect.data?<ViewerErrorBoundary key={url} fallback={<StudioCanvasFallback url={url} rotation={rotation} unitScale={a.settings.unitScale} highlightTriangles={highlight} showOverhangs={showOverhangs} overhangDeg={a.settings.overhangDeg}/>}><ModelViewer url={url} unitScale={a.settings.unitScale} rotation={rotation} overhangDeg={a.settings.overhangDeg} showOverhangs={showOverhangs} highlightTriangles={highlight} cadStyle/></ViewerErrorBoundary>:<div className="ocEmpty"><Box size={58}/><strong>{a.file?"Inspecting STL…":"Load an STL to begin"}</strong><p>The model will appear here after geometry inspection.</p></div>}</div><div className="ocViewerFoot">{highlight.length?highlight.length+" source triangles highlighted · review region, not a measured defect":"Drag to rotate · scroll to zoom"}</div></section>
    <section className="ocPanel" aria-label={STEPS[step]}>
-    <div className="ocPanelHeading"><small>STEP {step+1} OF 5</small><h2>{STEPS[step]}</h2></div>
-    {step===0&&<><p>Use an approved STL or a public synthetic benchmark. No proprietary files are needed for the demonstration.</p><input ref={input} type="file" accept=".stl" hidden onChange={e=>{load(e.target.files?.[0]);e.currentTarget.value="";}}/><button className="ocPrimary" disabled={!a.ready} onClick={()=>input.current?.click()}><FileUp size={17}/> Import STL</button>{a.file&&<><p className="ocMuted">A local study is already loaded. Importing replaces it; export your evidence first if needed.</p><button onClick={()=>go(1)}>Resume current study</button></>}<h3>Try a benchmark</h3><div className="ocSamples">{ORIENTAI_BENCHMARKS.map(b=><button key={b.id} disabled={!a.ready} onClick={()=>sample(b.id)}><strong>{b.name}</strong><small>{b.purpose}</small></button>)}</div></>}
+    <div className="ocPanelHeading"><small>STEP {step+1} OF 5</small><h2>{STEPS[step]}</h2></div>{synthetic&&<div className="ocCompare"><strong>SYNTHETIC DATA — geometry-only fixture</strong><p>{scenario?scenario.name:"Public benchmark STL"}{scenario?" · "+scenario.angle+"° screening angle":""}</p>{scenario&&!scenarioMatches&&<p className="ocWarning">Inputs changed; original scenario expectations no longer apply.</p>}{scenario&&scenarioMatches&&<details><summary>Expected original-pose geometry</summary><p>Dimensions: {Object.values(scenario.expected.originalDimensionsMm).join(" × ")} mm. Original envelope fit: {scenario.expected.originalEnvelopeFits?"yes":"no"}. Any feasible sampled orientation expected: {scenario.expected.anyOrientationFits?"yes":"no"}. Elevated down-facing area: {scenario.expected.originalElevatedDownFacingAreaMm2} mm².</p></details>}<small>{SYNTHETIC_DATA_NOTICE}</small></div>}
+    {step===0&&<><p>Use an approved STL or a public synthetic benchmark. No proprietary files are needed for the demonstration.</p><input ref={input} type="file" accept=".stl" hidden onChange={e=>{load(e.target.files?.[0]);e.currentTarget.value="";}}/><button className="ocPrimary" disabled={!a.ready} onClick={()=>input.current?.click()}><FileUp size={17}/> Import STL</button>{a.file&&<><p className="ocMuted">A local study is already loaded. Importing replaces it; export your evidence first if needed.</p><button onClick={()=>go(1)}>Resume current study</button></>}<details><summary>Run a synthetic manufacturing scenario (24 cases)</summary><label>Scenario<select value={scenarioId} onChange={e=>setScenarioId(e.target.value)}>{SYNTHETIC_SCENARIOS.map(s=><option key={s.id} value={s.id}>{s.name} · {s.angle}°</option>)}</select></label><p>{SYNTHETIC_DATA_NOTICE}</p><button className="ocPrimary" disabled={!a.ready} onClick={loadScenario}>Load synthetic scenario</button></details><h3>Try a benchmark</h3><div className="ocSamples">{ORIENTAI_BENCHMARKS.map(b=><button key={b.id} disabled={!a.ready} onClick={()=>sample(b.id)}><strong>{b.name}</strong><small>{b.purpose}</small></button>)}</div></>}
     {step===1&&<><p>STL has no inherent units. Verify these dimensions against the source drawing before continuing.</p><label>File coordinate units<select value={a.settings.unitScale} onChange={e=>a.update("unitScale",Number(e.target.value))}><option value={1}>Millimeters</option><option value={25.4}>Inches</option><option value={10}>Centimeters</option><option value={1000}>Meters</option></select></label>
      {inspect.data&&<><div className="ocMetric"><small>Original dimensions (X × Y × Z)</small><strong>{Object.values(inspect.data.dimensions).map(fmt).join(" × ")} mm</strong></div><div className="ocStats"><div><small>Triangles</small><strong>{inspect.data.audit.triangles}</strong></div><div><small>Open edges</small><strong>{inspect.data.audit.openEdges}</strong></div><div><small>Shells</small><strong>{inspect.data.audit.disconnectedShells}</strong></div></div>{inspect.data.audit.findings.map(f=><p key={f.code} className="ocWarning"><b>{f.level==="blocker"?"Blocker":"Review"}:</b> {f.message}</p>)}{!validMesh&&<p className="ocWarning">Repair blocking geometry before screening.</p>}</>}
      {inspect.error&&<p role="alert" className="ocWarning">{inspect.error}</p>}
