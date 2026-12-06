@@ -56,6 +56,8 @@ export default function ChatLanding(){
   <div className="oaDocumentHeading"><FileBox size={18}/> ORIENTAI / Study manager</div>
   <h1 className="oaGreeting">Engineering studies</h1>
   <Link className="oaOpenSandbox" href="/copilot/workbench"><FileBox size={19}/> Open engineering sandbox</Link>
+  <Link href="/copilot/workbench?demo=1" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:9,padding:"14px 22px",borderRadius:10,background:"#195a8e",color:"#fff",fontSize:15,fontWeight:750,textDecoration:"none"}}><ShieldCheck size={19}/> Start guided presentation</Link>
+  <p style={{fontSize:13,color:"var(--oa-muted)",margin:0}}>Six steps from real STL geometry to an exportable pre-build assessment. Built-in public benchmark included.</p>
   <p className="oaSubGreeting">Import a part, open your saved study, or start with a research benchmark.</p>
   <div className="oaGuidedStart" role="region" aria-label="Start a guided part review" style={{width:"min(100%,760px)",border:"1px solid var(--oa-border)",borderRadius:16,padding:"22px 24px",background:"var(--oa-card)",display:"grid",gap:12}}>
     <strong style={{fontSize:19}}>New part study</strong>
