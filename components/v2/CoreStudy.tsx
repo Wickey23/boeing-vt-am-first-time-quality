@@ -1,0 +1,102 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import dynamic from "next/dynamic";
+import {useAnalysis} from "@/components/AnalysisProvider";
+import {usePartInspection} from "@/components/PartInspection";
+import ViewerErrorBoundary from "@/components/ViewerErrorBoundary";
+import StudioCanvasFallback from "./StudioCanvasFallback";
+import RiskPreflight from "./RiskPreflight";
+import {DEFAULT_SETTINGS} from "@/lib/analysis-workspace";
+import {completedPart} from "@/lib/engineering-journey";
+import {createOrientaiBenchmarkStl,ORIENTAI_BENCHMARKS,type BenchmarkPart} from "@/lib/orientai-benchmark-parts";
+import type {LpbfPreflight} from "@/lib/lpbf-risk-preflight";
+import {Box,FileUp,ArrowRight,CheckCircle2,Download,RotateCcw,ShieldCheck} from "lucide-react";
+import "./core-study.css";
+const ModelViewer=dynamic(()=>import("@/components/ModelViewer"),{ssr:false});
+const STEPS=["Import part","Verify geometry","Compare orientations","Review risks","Export evidence"];
+const fmt=(n:number)=>n.toLocaleString(undefined,{maximumFractionDigits:2});
+const notice="Research screening only. No validated prediction of porosity, cracking, residual stress, structural performance or print success.";
+const zero={x:0,y:0,z:0};
+export default function CoreStudy(){
+ const a=useAnalysis();
+ const inspect=usePartInspection(a.file,a.settings.unitScale);
+ const [step,setStep]=useState(0);
+ const [url,setUrl]=useState<string>();
+ const [hash,setHash]=useState<string|null>(null);
+ const [highlight,setHighlight]=useState<number[]>([]);
+ const [showOverhangs,setShowOverhangs]=useState(false);
+ const [risk,setRisk]=useState<LpbfPreflight|null>(null);
+ const [error,setError]=useState("");
+ const [exporting,setExporting]=useState(false);
+ const [exported,setExported]=useState(false);
+ const input=useRef<HTMLInputElement>(null);
+ const confirmed=completedPart(a.journey,a.file,a.settings.unitScale);
+ const validMesh=Boolean(inspect.data&&!inspect.data.audit.findings.some(f=>f.level==="blocker"));
+ const run=a.result&&hash===a.result.source.fileHashSha256&&a.result.configuration.unitScale===a.settings.unitScale&&confirmed&&validMesh?a.result:null;
+ const selected=run?.candidates.find(c=>c.id===a.selected)??run?.candidates[0];
+ const rotation=step>=2?selected?.rotation??zero:zero;
+ const currentRisk=Boolean(risk&&hash===risk.sourceSha256&&risk.unitScaleToMm===a.settings.unitScale&&selected&&(["x","y","z"] as const).every(k=>risk.rotationDeg[k]===selected.rotation[k]&&risk.assumedEnvelopeMm[k]===a.settings[k])&&risk.overhangThresholdDeg===a.settings.overhangDeg);
+ useEffect(()=>{
+  setHash(null);setRisk(null);setHighlight([]);setExported(false);
+  if(!a.file){setUrl(undefined);return;}
+  const object=URL.createObjectURL(a.file);setUrl(object);
+  let live=true;
+  void a.file.arrayBuffer().then(b=>crypto.subtle.digest("SHA-256",b)).then(b=>{if(live)setHash(Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join(""));}).catch(()=>{if(live)setError("Cannot verify STL identity in this browser.");});
+  return()=>{live=false;URL.revokeObjectURL(object);};
+ },[a.file]);
+ useEffect(()=>{setRisk(null);setHighlight([]);setExported(false);},[a.settings,a.selected,a.result]);
+ const gates=[Boolean(a.file),confirmed&&validMesh,Boolean(run&&selected),currentRisk];
+ function go(i:number){setStep(i);setHighlight([]);setShowOverhangs(false);setError("");}
+ function load(f:File|undefined){
+  if(!f)return;
+  if(!a.ready){setError("Local workspace is loading.");return;}
+  if(!/\.stl$/i.test(f.name)||!f.size||f.size>20*1024*1024){setError("Choose a nonempty STL file, up to 20 MB.");return;}
+  a.restoreProject({projectName:f.name.replace(/\.stl$/i,""),file:f,settings:{...DEFAULT_SETTINGS},result:null,selected:null});
+  setHash(null);setRisk(null);setExported(false);go(1);
+ }
+ function sample(id:BenchmarkPart){load(new File([createOrientaiBenchmarkStl(id)],id+".stl",{type:"model/stl"}));}
+ function report(){
+  if(!run||!selected||!risk||!currentRisk||!inspect.data)return null;
+  return {schema:"orientai-core-1",generatedAt:new Date().toISOString(),qualification:"RESEARCH_ONLY",source:run.source,unitsConfirmed:confirmed,inspection:inspect.data,configuration:run.configuration,orientationMethod:run.method,selectedCandidate:selected,candidates:run.candidates,localizedRisk:risk,limitations:[notice,"Support volume is a geometric proxy, not generated support material.","Cross-sections are sampled geometry, not a qualified toolpath."]};
+ }
+ function json(){const data=report();if(!data)return;const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=u;link.download="orientai-core-evidence.json";link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setExported(true);}
+ async function pdf(){
+  const data=report();if(!data)return;setExporting(true);setError("");
+  try{
+   const {jsPDF}=await import("jspdf");const doc=new jsPDF();let y=19;
+   const write=(value:string,bold=false)=>{doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(bold?13:10);for(const line of doc.splitTextToSize(value.replace(/[^\x20-\x7e]/g," "),174) as string[]){if(y>275){doc.addPage();y=18;}doc.text(line,18,y);y+=bold?7:5;}y+=2;};
+   write("ORIENTAI | Pre-build geometric screening",true);write("RESEARCH ONLY - NOT MANUFACTURING APPROVAL");write("Source: "+data.source.fileName+" | SHA-256: "+data.source.fileHashSha256);write("Generated: "+data.generatedAt);
+   write("Verified geometry",true);write("Dimensions (mm): "+Object.values(data.inspection.dimensions).map(fmt).join(" x ")+". Triangles: "+data.inspection.audit.triangles+". Open edges: "+data.inspection.audit.openEdges+". Nonmanifold edges: "+data.inspection.audit.nonManifoldEdges+".");for(const f of data.inspection.audit.findings)write(f.code+": "+f.message);
+   write("Orientation selection",true);const c=data.selectedCandidate;write("Rank "+c.rank+" | "+c.id+" | rotation XYZ (deg): "+Object.values(c.rotation).map(fmt).join(", "));write("Height: "+fmt(c.buildHeightMm)+" mm; down-facing area: "+fmt(c.downFacingAreaMm2)+" mm2; support proxy: "+fmt(c.supportProxyMm3)+" mm3; envelope fit: "+(c.fitsEnvelope?"yes":"no"));write("Illustrative envelope (mm): "+[data.configuration.x,data.configuration.y,data.configuration.z].join(" x ")+"; angle: "+data.configuration.overhangDeg+" degrees.");
+   write("Localized findings and next actions",true);for(const f of data.localizedRisk.findings){write(f.severity.toUpperCase()+" - "+f.title,true);write(f.observation);write("Evidence: "+f.evidence);write("Next action: "+f.nextAction);}
+   write("Scope and limitations",true);for(const l of data.limitations)write(l);write("Full orientation table, source-triangle IDs and section samples are included in the JSON evidence.");
+   doc.save("orientai-core-evidence.pdf");setExported(true);
+  }catch(e){setError(e instanceof Error?e.message:"PDF export failed.");}finally{setExporting(false);}
+ }
+ return <div className="ocApp">
+  <div className="ocHeader"><div className="ocBrand"><Box size={30}/><div><strong>ORIENTAI</strong><span>Metal additive manufacturing / first-time quality</span></div></div><div className="ocHeaderRight"><span><ShieldCheck size={15}/> Research prototype</span><button onClick={()=>{if(!a.file||window.confirm("Clear the active local study? Export its evidence first if needed.")){a.clear();setHash(null);setRisk(null);setExported(false);go(0);}}}><RotateCcw size={15}/> New study</button></div></div>
+  <div className="ocIntro"><div><small>CORE WORKFLOW · LPBF</small><h1>Review a part before printing.</h1><p>Inspect the actual geometry, compare build orientations, identify geometric concerns and export the evidence.</p></div><span className="ocVersion">Core prototype v1</span></div>
+  <nav className="ocSteps" aria-label="Guided review steps">{STEPS.map((s,i)=><button key={s} disabled={i>step&&!gates.slice(0,i).every(Boolean)} aria-current={step===i?"step":undefined} onClick={()=>go(i)}><span>{i<step&&gates[i]?<CheckCircle2 size={17}/>:i+1}</span>{s}</button>)}</nav>
+  <div className="ocGrid">
+   <section className="ocViewer"><div className="ocViewerHead"><div><strong>Part preview</strong><small>{a.file?.name??"No STL loaded"}</small></div>{selected&&step>=2&&<span>Rank {selected.rank}</span>}</div><div className="ocCanvas">{url&&inspect.data?<ViewerErrorBoundary key={url} fallback={<StudioCanvasFallback url={url}/>}><ModelViewer url={url} unitScale={a.settings.unitScale} rotation={rotation} overhangDeg={a.settings.overhangDeg} showOverhangs={showOverhangs} highlightTriangles={highlight} cadStyle/></ViewerErrorBoundary>:<div className="ocEmpty"><Box size={58}/><strong>{a.file?"Inspecting STL…":"Load an STL to begin"}</strong><p>The model will appear here after geometry inspection.</p></div>}</div><div className="ocViewerFoot">{highlight.length?highlight.length+" source triangles highlighted · review region, not a measured defect":"Drag to rotate · scroll to zoom"}</div></section>
+   <section className="ocPanel" aria-label={STEPS[step]}>
+    <div className="ocPanelHeading"><small>STEP {step+1} OF 5</small><h2>{STEPS[step]}</h2></div>
+    {step===0&&<><p>Use an approved STL or a public synthetic benchmark. No proprietary files are needed for the demonstration.</p><input ref={input} type="file" accept=".stl" hidden onChange={e=>{load(e.target.files?.[0]);e.currentTarget.value="";}}/><button className="ocPrimary" disabled={!a.ready} onClick={()=>input.current?.click()}><FileUp size={17}/> Import STL</button>{a.file&&<><p className="ocMuted">A local study is already loaded. Importing replaces it; export your evidence first if needed.</p><button onClick={()=>go(1)}>Resume current study</button></>}<h3>Try a benchmark</h3><div className="ocSamples">{ORIENTAI_BENCHMARKS.map(b=><button key={b.id} disabled={!a.ready} onClick={()=>sample(b.id)}><strong>{b.name}</strong><small>{b.purpose}</small></button>)}</div></>}
+    {step===1&&<><p>STL has no inherent units. Verify these dimensions against the source drawing before continuing.</p><label>File coordinate units<select value={a.settings.unitScale} onChange={e=>a.update("unitScale",Number(e.target.value))}><option value={1}>Millimeters</option><option value={25.4}>Inches</option><option value={10}>Centimeters</option><option value={1000}>Meters</option></select></label>
+     {inspect.data&&<><div className="ocMetric"><small>Original dimensions (X × Y × Z)</small><strong>{Object.values(inspect.data.dimensions).map(fmt).join(" × ")} mm</strong></div><div className="ocStats"><div><small>Triangles</small><strong>{inspect.data.audit.triangles}</strong></div><div><small>Open edges</small><strong>{inspect.data.audit.openEdges}</strong></div><div><small>Shells</small><strong>{inspect.data.audit.disconnectedShells}</strong></div></div>{inspect.data.audit.findings.map(f=><p key={f.code} className="ocWarning"><b>{f.level==="blocker"?"Blocker":"Review"}:</b> {f.message}</p>)}{!validMesh&&<p className="ocWarning">Repair blocking geometry before screening.</p>}</>}
+     {inspect.error&&<p role="alert" className="ocWarning">{inspect.error}</p>}
+     <button className="ocPrimary" disabled={!validMesh||confirmed} onClick={a.confirmPart}>{confirmed?"Dimensions confirmed":"Confirm dimensions"}</button></>}
+    {step===2&&<><p>Compare a finite set of candidate rotations against an illustrative build envelope. Lower support proxy is not a guarantee of a successful print.</p>
+     <details><summary>Study assumptions</summary><p>Example envelope {a.settings.x} × {a.settings.y} × {a.settings.z} mm; down-facing angle {a.settings.overhangDeg}°; default ranking weights support {a.settings.support}, height {a.settings.height}, contact {a.settings.contact}. Not machine-qualified settings.</p></details>
+     <button className="ocPrimary" disabled={!confirmed||!validMesh||a.busy} onClick={a.retry}>{a.busy?"Calculating orientations…":run?"Rerun screening":"Run orientation screening"}</button>{a.busy&&<progress value={a.progress} max={1}/>}
+     {run&&selected&&<><label>Orientation candidate<select value={selected.id} onChange={e=>a.select(e.target.value)}>{run.candidates.map(c=><option key={c.id} value={c.id}>Rank {c.rank} · {fmt(c.buildHeightMm)} mm · {c.feasible?"fits constraints":"blocked"}</option>)}</select></label><div className="ocStats"><div><small>Build height</small><strong>{fmt(selected.buildHeightMm)} mm</strong></div><div><small>Down-facing</small><strong>{fmt(selected.downFacingAreaMm2)} mm²</strong></div><div><small>Support proxy</small><strong>{fmt(selected.supportProxyMm3)} mm³</strong></div></div><button onClick={()=>setShowOverhangs(v=>!v)}>{showOverhangs?"Hide":"Show"} down-facing surfaces</button><div className="ocTable"><table><thead><tr><th>Rank</th><th>Height mm</th><th>Support mm³</th><th>Fits</th></tr></thead><tbody>{run.candidates.slice(0,8).map(c=><tr key={c.id} className={c.id===selected.id?"ocSelected":""}><td><button onClick={()=>a.select(c.id)}>{c.rank}</button></td><td>{fmt(c.buildHeightMm)}</td><td>{fmt(c.supportProxyMm3)}</td><td>{c.feasible?"Yes":"No"}</td></tr>)}</tbody></table></div></>}
+    </>}
+    {step>=3&&run&&selected&&<div style={{display:step===3?"block":"none"}}><RiskPreflight file={a.file} partHash={hash} unitScale={a.settings.unitScale} confirmed={confirmed} rotationDeg={selected.rotation} envelopeMm={{x:a.settings.x,y:a.settings.y,z:a.settings.z}} overhangThresholdDeg={a.settings.overhangDeg} onFocus={setHighlight} onSummary={setRisk}/></div>}
+    {step===4&&<><p>Export the selected orientation, source identity, mesh audit, localized findings, cross-section samples and documented limitations.</p>{risk&&currentRisk&&<div className="ocStats"><div><small>Blockers</small><strong>{risk.findings.filter(f=>f.severity==="blocker").length}</strong></div><div><small>Review items</small><strong>{risk.findings.filter(f=>f.severity==="attention").length}</strong></div><div><small>Unassessed</small><strong>{risk.findings.filter(f=>f.severity==="unassessed").length}</strong></div></div>}<button className="ocPrimary" disabled={!currentRisk||exporting} onClick={()=>void pdf()}><Download size={16}/> {exporting?"Generating…":"Export PDF summary"}</button><button disabled={!currentRisk} onClick={json}><Download size={16}/> Export complete JSON evidence</button>{exported&&<p role="status">Export generated.</p>}<p className="ocWarning">{notice}</p></>}
+    {(error||a.error)&&<p className="ocWarning" role="alert">{error||a.error}</p>}
+    <div className="ocActions"><button disabled={step===0} onClick={()=>go(step-1)}>Back</button>{step<4&&<button className="ocPrimary" disabled={!gates[step]} onClick={()=>go(step+1)}>Continue <ArrowRight size={16}/></button>}</div>
+   </section>
+  </div>
+  <div className="ocFooter"><ShieldCheck size={16}/><span>{notice} STL is processed in browser workers; do not upload controlled data.</span></div>
+ </div>;
+}
