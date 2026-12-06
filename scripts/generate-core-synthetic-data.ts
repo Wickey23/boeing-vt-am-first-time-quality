@@ -1,0 +1,10 @@
+import {mkdirSync,writeFileSync} from "node:fs";
+import {evaluateSyntheticDataset} from "./core-synthetic-evaluate";
+const results=evaluateSyntheticDataset();
+mkdirSync("artifacts/core-synthetic",{recursive:true});
+writeFileSync("artifacts/core-synthetic/scenarios.json",JSON.stringify(results,null,2));
+const fields=["scenario_id","provenance","source_sha256","envelope_x_mm","envelope_y_mm","envelope_z_mm","overhang_deg","expected_original_fits","actual_original_fits","expected_any_fits","actual_any_fits","expected_elevated_downface_mm2","actual_elevated_downface_mm2","original_height_mm","top_feasible_height_mm","original_support_proxy_mm3","top_feasible_support_proxy_mm3","all_geometry_checks_passed"];
+const rows=results.map(r=>[r.scenarioId,r.provenance,r.sourceSha256,r.settings.x,r.settings.y,r.settings.z,r.settings.overhangDeg,r.expected.originalEnvelopeFits,r.actual.originalEnvelopeFits,r.expected.anyOrientationFits,r.actual.anyOrientationFits,r.expected.originalElevatedDownFacingAreaMm2,r.actual.originalElevatedDownFacingAreaMm2,r.original.buildHeightMm,r.topFeasible?.buildHeightMm??"",r.original.supportProxyMm3,r.topFeasible?.supportProxyMm3??"",r.allChecksPassed]);
+writeFileSync("artifacts/core-synthetic/scenarios.csv",[fields.join(","),...rows.map(r=>r.join(","))].join("\n")+"\n");
+console.log("Synthetic geometry checks: "+results.filter(r=>r.allChecksPassed).length+"/"+results.length+" scenarios; no physical defect outcomes.");
+if(results.some(r=>!r.allChecksPassed))process.exitCode=1;
