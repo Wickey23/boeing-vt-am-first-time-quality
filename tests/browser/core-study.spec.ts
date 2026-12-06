@@ -9,12 +9,22 @@ for(const name of ["Bridge structure","L-bracket"]){
   await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
   const select=page.getByLabel("Orientation candidate");
   await expect(select).toBeVisible({timeout:45000});
-  await select.selectOption({index:1});
+  await page.getByRole("button",{name:"Original pose",exact:true}).click();
+  await expect(select).toHaveValue("O01");
+  await expect(page.getByText("Original vs selected orientation", {exact:true})).toBeVisible();
+  if(name==="L-bracket")await select.selectOption({index:1});
   const candidate=await select.inputValue();
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   const preflight=page.getByRole("region",{name:"Automatic LPBF failure-risk preflight"});
   await expect(preflight.getByRole("button",{name:/Export source-hashed evidence JSON/})).toBeVisible({timeout:45000});
   await page.getByRole("button",{name:"Continue",exact:true}).click();
+  if(name==="Bridge structure"){
+   await page.getByRole("button",{name:"Back",exact:true}).click();
+   await expect(preflight).toContainText("Elevated down-facing surfaces require support/process review");
+   await preflight.getByRole("button",{name:/Highlight .*relevant STL triangles in 3D/}).click();
+   await expect(page.getByText(/source triangles highlighted/)).toBeVisible();
+   await page.getByRole("button",{name:"Continue",exact:true}).click();
+  }
   const jsonPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
   const json=await jsonPromise;
@@ -23,6 +33,8 @@ for(const name of ["Bridge structure","L-bracket"]){
   expect(data.source.fileHashSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(data.localizedRisk.sourceSha256).toBe(data.source.fileHashSha256);
   expect(data.selectedCandidate.id).toBe(candidate);
+  expect(data.originalCandidate.id).toBe("O01");
+  if(name==="Bridge structure")expect(data.localizedRisk.geometry.elevatedDownFacingAreaMm2).toBeCloseTo(420,3);
   expect(data.localizedRisk.rotationDeg).toEqual(data.selectedCandidate.rotation);
   const pdfPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export PDF summary"}).click();
