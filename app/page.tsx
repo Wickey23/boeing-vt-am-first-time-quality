@@ -1,6 +1,4 @@
-import ChatAppShell from "@/components/v2/ChatAppShell";
-import ChatLanding from "@/components/v2/ChatLanding";
+import CoreStudy from "@/components/v2/CoreStudy";
 
-export default function Home(){
- return <ChatAppShell title="ORIENTAI"><ChatLanding/></ChatAppShell>;
-}
+/** Default product: validated-scope LPBF geometric review, not experimental tools. */
+export default function Home(){return <CoreStudy/>;}
