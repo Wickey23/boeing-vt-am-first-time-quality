@@ -1,0 +1,48 @@
+name: ORIENTAI Core acceptance
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'workers/**'
+      - 'tests/**'
+      - 'package*.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/core-acceptance.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'workers/**'
+      - 'tests/**'
+      - 'package*.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/core-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Core numerical regressions
+        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Core browser acceptance
+        run: npx playwright test tests/browser/core-study.spec.ts
