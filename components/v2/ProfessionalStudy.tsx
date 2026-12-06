@@ -8,6 +8,8 @@ import {
  Search,ShieldAlert,ShieldCheck,SlidersHorizontal,SquareArrowOutUpRight,X
 ,Ruler} from "lucide-react";
 import {useAnalysis} from "@/components/AnalysisProvider";
+import {DEFAULT_SETTINGS} from "@/lib/analysis-workspace";
+import {createOrientaiBenchmarkStl,type BenchmarkPart} from "@/lib/orientai-benchmark-parts";
 import {usePartInspection} from "@/components/PartInspection";
 import {completedPart} from "@/lib/engineering-journey";
 import {screenCandidate} from "@/lib/part-screening";
@@ -54,6 +56,9 @@ export default function ProfessionalStudy(){
  const a=useAnalysis();
  const inspect=usePartInspection(a.file,a.settings.unitScale);
  const [stage,setStage]=useState<Stage>("geometry");
+ const [tourOpen,setTourOpen]=useState(false);
+ const [tourStep,setTourStep]=useState(0);
+ const [demoPart,setDemoPart]=useState<BenchmarkPart>("unsupported-bridge");
  const [fitScreen]=useState(true);
  const [viewerExpanded,setViewerExpanded]=useState(false);
  const [studyHidden,setStudyHidden]=useState(false);
@@ -149,6 +154,7 @@ export default function ProfessionalStudy(){
   return()=>window.cancelAnimationFrame(id);
  },[stage,a.file]);
  const ctx=useStudioContext(partHash);
+ useEffect(()=>{if(new URLSearchParams(window.location.search).get("demo")==="1"){setTourOpen(true);setCompactPropertiesOpen(true);setStudyHidden(false);}},[]);
  const feedback=usePartFeedback(partHash);
  useEffect(()=>{
   const key=partHash?"orientai.lpbf.window.v1:"+partHash+":"+a.settings.unitScale:null;
@@ -376,12 +382,80 @@ export default function ProfessionalStudy(){
  useEffect(()=>{if(!canOrient)setOrientationDraft(null);},[canOrient]);
  const activePicks=canMeasure&&measureMode?meshPicks:[];
  useEffect(()=>{if(!canMeasure){setMeasureMode(false);setMeshPicks([]);}},[canMeasure]);
+
+ const tourLabels=["Load part","Verify geometry","Compare orientations","Engineering context","Localized risks","Evidence report"];
+ const moveTour=(i:number)=>{
+  setTourStep(i);setTourOpen(true);setStage(i<3?"geometry":i===3?"context":"assessment");setCompactPropertiesOpen(true);setStudyHidden(false);setViewerExpanded(false);setServiceDockOpen(false);
+  window.requestAnimationFrame(()=>stageScroll.current?.scrollTo({top:0,behavior:"auto"}));
+ };
+ const startTourSample=()=>{
+  if(!a.ready)return;
+  const file=new File([createOrientaiBenchmarkStl(demoPart)],"presentation-"+demoPart+".stl",{type:"model/stl"});
+  a.restoreProject({projectName:"ORIENTAI presentation · "+demoPart,file,settings:{...DEFAULT_SETTINGS},result:null,selected:null});
+  setRiskEnvelope({x:DEFAULT_SETTINGS.x,y:DEFAULT_SETTINGS.y,z:DEFAULT_SETTINGS.z});setRiskAngle(DEFAULT_SETTINGS.overhangDeg);
+  setHighlightTriangles([]);setPreviewYaw(0);setLayer(100);setPlaying(false);setSandboxField("geometry");setShowOverhangs(false);setShowSupports(false);setOrientationDraft(null);setSectionView(null);
+  moveTour(1);
+ };
+ const isTourSample=Boolean(a.file?.name.startsWith("presentation-"));
+ const contextReady=Boolean(ctx.knowledge?.componentName?.trim()&&ctx.knowledge?.assemblyContext?.trim());
+ const tourDescriptions=[
+  "Start with a real STL. Built-in synthetic benchmarks contain no proprietary Boeing data.",
+  "STL has no inherent units. Check model dimensions and topology against the reference before analysis.",
+  "Run the real orientation worker. Compare build height, down-facing surface and support-volume proxies. These are geometric rankings, not defect probabilities.",
+  "Record the intended use and assembly interfaces. Unknown loads and qualified process limits must remain unknown.",
+  "Inspect localized LPBF findings and highlight actual source-STL triangles. These mark regions for review, not measured defects.",
+  "Review the action plan and export engineering evidence. Unassessed mechanisms remain explicitly unassessed."
+ ];
+ const tourReady=[Boolean(a.file),isConfirmed&&Boolean(inspect.data),currentRun,contextReady,currentRun,currentRun&&Boolean(partHash&&ctx.knowledge)];
+ const tourBox=tourOpen&&<section aria-label="Presentation walkthrough" style={{margin:"12px 14px",padding:16,border:"1px solid #9aafc6",borderRadius:12,background:"#f1f6fb",color:"#172c43",display:"grid",gap:11}}>
+  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}><span style={{fontSize:11,fontWeight:800,letterSpacing:"0.11em",color:"#345d83"}}>ORIENTAI / LIVE DEMONSTRATION</span><button type="button" onClick={()=>setTourOpen(false)} aria-label="Close presentation walkthrough" style={{border:0,background:"transparent",color:"#172c43",cursor:"pointer"}}><X size={17}/></button></div>
+  <div style={{display:"flex",gap:4}}>{tourLabels.map((label,i)=><button key={label} type="button" onClick={()=>moveTour(i)} aria-label={"Walkthrough step "+(i+1)+": "+label} aria-current={i===tourStep?"step":undefined} title={label} style={{flex:1,minWidth:0,border:0,height:8,borderRadius:3,cursor:"pointer",background:i===tourStep?"#155a91":"#d3dee8"}}/>)}</div>
+  <div><small style={{fontWeight:700,color:"#526c85"}}>STEP {tourStep+1} OF {tourLabels.length}</small><h2 style={{fontSize:19,margin:"4px 0 6px",color:"#172c43"}}>{tourLabels[tourStep]}</h2><p style={{fontSize:13,lineHeight:1.55,margin:0}}>{tourDescriptions[tourStep]}</p></div>
+  {tourStep===0&&<div style={{display:"grid",gap:8}}>
+   <label style={{display:"grid",gap:4,fontSize:12,fontWeight:700}}>Synthetic demonstration part<select value={demoPart} onChange={e=>setDemoPart(e.target.value as BenchmarkPart)} style={{padding:9,border:"1px solid #9aafc6",borderRadius:6,background:"#fff",color:"#172c43"}}><option value="unsupported-bridge">Bridge · unsupported roof</option><option value="l-bracket">L-bracket · orientation comparison</option><option value="thin-walled-sleeve">Sleeve · hollow geometry</option><option value="calibration-cube">Cube · geometry verification</option></select></label>
+   {a.file&&<small>Loading a benchmark replaces the active local study. Export your existing work first if needed.</small>}
+   <button type="button" className="psPrimary" disabled={!a.ready} onClick={startTourSample}>{a.file?"Replace active study with benchmark":"Load benchmark STL"}</button>
+   <button type="button" className="psSecondary" onClick={()=>partFileInput.current?.click()}>Import your own STL</button>
+  </div>}
+  {tourStep===1&&<div style={{display:"grid",gap:8}}>
+   {inspect.data&&<strong>{[inspect.data.dimensions.x,inspect.data.dimensions.y,inspect.data.dimensions.z].map(n=>n.toFixed(2)).join(" × ")} mm</strong>}
+   {isTourSample&&<small>Nominal benchmark dimensions (X × Y × Z): {a.file?.name.includes("bridge")?"40 × 15 × 24":a.file?.name.includes("bracket")?"30 × 18 × 34":a.file?.name.includes("sleeve")?"24 × 24 × 32":"20 × 20 × 20"} mm.</small>}
+   <button type="button" className="psSecondary" onClick={()=>document.getElementById("ps-units-confirmation")?.scrollIntoView({block:"center",behavior:"smooth"})}>Open units &amp; mesh inspection</button>
+   <button type="button" className="psPrimary" disabled={!inspect.data||!a.file||isConfirmed} onClick={a.confirmPart}>{isConfirmed?"Dimensions confirmed":"Confirm displayed units & dimensions"}</button>
+  </div>}
+  {tourStep===2&&<div style={{display:"grid",gap:8}}>
+   <button type="button" className="psPrimary" disabled={!isConfirmed||!inspect.data||a.busy} onClick={a.retry}>{a.busy?"Running geometry screening…":currentRun?"Rerun geometry screening":"Run geometry screening"}</button>
+   {a.busy&&<progress max={1} value={a.progress} style={{width:"100%"}}/>}
+   {a.error&&<small role="alert">{a.error}</small>}
+   {currentRun&&a.result&&<><label style={{display:"grid",gap:4,fontSize:12,fontWeight:700}}>Compare calculated candidates<select aria-label="Presentation orientation candidate" value={selected?.id??""} onChange={e=>{a.select(e.target.value);setPreviewYaw(0);setOrientationDraft(null);setHighlightTriangles([]);}} style={{padding:8,border:"1px solid #9aafc6",borderRadius:6,background:"#fff",color:"#172c43"}}>{a.result.candidates.map(candidate=><option key={candidate.id} value={candidate.id}>Rank {candidate.rank} · {candidate.buildHeightMm.toFixed(1)} mm · {candidate.feasible?"feasible":"blocked"}</option>)}</select></label>
+    {selected&&<div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,fontSize:11}}>{[["Build height",selected.buildHeightMm.toFixed(1)+" mm"],["Down-facing",selected.downFacingAreaMm2.toFixed(1)+" mm²"],["Support proxy",selected.supportProxyMm3.toFixed(1)+" mm³"]].map(([label,value])=><div key={label} style={{background:"#fff",borderRadius:5,padding:6,overflowWrap:"anywhere"}}><span>{label}</span><strong style={{display:"block",fontSize:13}}>{value}</strong></div>)}</div>}
+    <button type="button" className="psSecondary" onClick={()=>{setShowOverhangs(v=>!v);setShowSupports(false);}}>{showOverhangs?"Hide overhangs":"Show overhangs in 3D"}</button></>}
+  </div>}
+  {tourStep===3&&<div style={{display:"grid",gap:8}}>
+   {isTourSample&&<button type="button" className="psPrimary" disabled={!ctx.knowledge||ctx.knowledge.partKey!==partHash} onClick={()=>{ctx.setField("componentName","Synthetic teaching fixture — "+a.file?.name);ctx.setField("assemblyContext","Illustrative component used only to demonstrate metal AM geometry screening. No actual aircraft assembly is represented.");ctx.setField("attachmentNotes","Loads, fixtures and attachment interfaces have not been supplied.");ctx.setField("reviewedRequirements","No qualified material allowables, machine parameters or acceptance criteria supplied.");}}>Fill example context (synthetic)</button>}
+   <small>For your own part, enter real engineering context in the form below.</small>
+  </div>}
+  {tourStep===4&&<div style={{display:"grid",gap:8}}>
+   <button type="button" className="psPrimary" disabled={!currentRun} onClick={()=>document.getElementById("ps-localized-risk")?.scrollIntoView({block:"start",behavior:"smooth"})}>Open localized risk evidence</button>
+   <small>Select a finding's Highlight button. Reopen Properties if the panel closes. Clear the highlight before another comparison.</small>
+  </div>}
+  {tourStep===5&&<div style={{display:"grid",gap:8}}>
+   <button type="button" className="psPrimary" disabled={!currentRun||!isConfirmed||!partHash||!ctx.knowledge||exportBusy} onClick={()=>void exportEvidence()}>{exportBusy?"Generating report…":"Export assessment PDF"}</button>
+   <button type="button" className="psSecondary" disabled={!currentRun||!a.result} onClick={()=>{if(currentRun&&a.result)downloadJSON(a.result,a.selected);}}>Export geometry analysis JSON</button>
+   <small>Review the Action plan and Coverage tabs below. Report is research evidence, not build authorization.</small>
+  </div>}
+  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,borderTop:"1px solid #d3dee8",paddingTop:9}}>
+   <button type="button" className="psSecondary" disabled={tourStep===0} onClick={()=>moveTour(tourStep-1)}>Back</button>
+   <span style={{fontSize:11,color:"#526c85"}}>{tourReady[tourStep]?"Inputs available":"Action needed"}</span>
+   <button type="button" className="psPrimary" disabled={tourStep<5&&!tourReady[tourStep]} onClick={()=>tourStep===5?setTourOpen(false):moveTour(tourStep+1)}>{tourStep===5?"Close tour":"Next"} <ArrowRight size={14}/></button>
+  </div>
+ </section>;
  return <div ref={workbenchRef}
    className={"psRoot psFit psReferenceRoot"+(viewerExpanded?" psViewerExpanded":"")+(studyHidden?" psStudyHidden":"")+(resizing?" psResizing":"")+(cadLayout?" psCadLayout":"")+(compactPropertiesOpen?" psCompactPropertiesOpen":"")}
    style={{"--ps-viewer-width":activeViewerPercent+"%"} as CSSProperties}
    aria-label="ORIENTAI professional engineering workbench">
   {cadLayout&&<div className="psCadRibbon" role="region" aria-label="CAD analysis commands">
-   <div className="psCadGroup"><button type="button" onClick={()=>partFileInput.current?.click()}><FileUp size={17}/>Import STL</button><Link href="/cad" title="Create and edit a native parametric part">Part Studio</Link>
+   <div className="psCadGroup"><button type="button" onClick={()=>moveTour(0)}><Play size={17}/>Walkthrough</button><button type="button" onClick={()=>partFileInput.current?.click()}><FileUp size={17}/>Import STL</button><Link href="/cad" title="Create and edit a native parametric part">Part Studio</Link>
     <button type="button" onClick={()=>{setCameraView("iso");setViewerReset(n=>n+1);}}><Maximize2 size={17}/>Fit model</button></div>
    <div className="psCadGroup">{stageEntries.map(({id,label,Icon})=><button type="button" key={id}
     aria-pressed={stage===id&&!studyHidden} onClick={()=>{setStage(id);setCompactPropertiesOpen(true);setStudyHidden(false);setViewerExpanded(false);stageScroll.current?.scrollTo({top:0,behavior:"instant"});}}>
@@ -418,6 +492,7 @@ export default function ProfessionalStudy(){
      aria-label="Open pre-build assessment report">Report <FileText size={14}/></button>}
    </div>
    <div className="psStageScroll" ref={stageScroll} role="region" aria-label="Active assessment stage">
+    {tourBox}
     {stage!=="geometry"&&<GuidedStudyHelp stage={stage} hasPart={Boolean(a.file)}
      unitsConfirmed={isConfirmed} geometryScreened={currentRun}
      hasContext={Boolean(ctx.knowledge?.componentName?.trim()&&ctx.knowledge?.assemblyContext?.trim())}
