@@ -90,9 +90,24 @@ function trianglesFor(part:BenchmarkPart):Triangle[]{
     default:throw Error("Unknown synthetic benchmark");
   }
 }
+/** Synthetic curved skin with integral longitudinal ribs, not a qualified fuselage design. */
+export const FUSELAGE_PANEL={id:"fuselage-skin-panel",name:"Fuselage-inspired stiffened skin",filename:"synthetic-fuselage-skin-panel.stl",radiusMm:60,arcDeg:60,axialLengthMm:36,skinThicknessMm:2.5,ribHeightMm:4,ribCount:3,notice:"Synthetic thin-wall load-bearing design concept; no actual aircraft geometry, loads, fatigue or structural qualification."} as const;
+function fuselageProfile():ProfilePoint[]{
+ const outer:ProfilePoint[]=[],inner:ProfilePoint[]=[];
+ const point=(r:number,angle:number):ProfilePoint=>[r*Math.sin(angle*Math.PI/180),r*Math.cos(angle*Math.PI/180)];
+ for(let angle=-30;angle<=30;angle++){
+  outer.push(point(FUSELAGE_PANEL.radiusMm,angle));
+  const distance=Math.min(Math.abs(angle+18),Math.abs(angle),Math.abs(angle-18));
+  const rib=FUSELAGE_PANEL.ribHeightMm*Math.max(0,Math.min(1,3-distance));
+  inner.push(point(FUSELAGE_PANEL.radiusMm-FUSELAGE_PANEL.skinThicknessMm-rib,angle));
+ }
+ return [...outer,...inner.reverse()];
+}
+export function createFuselagePanelStl():ArrayBuffer{return encodeStl(profilePrism(fuselageProfile(),FUSELAGE_PANEL.axialLengthMm),FUSELAGE_PANEL.id);}
+export function fuselageNominalVolumeMm3(){const p=fuselageProfile();return Math.abs(p.reduce((sum,v,i)=>sum+v[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*v[1],0))*FUSELAGE_PANEL.axialLengthMm/2;}
 /** Make a standalone binary STL without depending on WebGL, servers or Three.js. */
-export function createOrientaiBenchmarkStl(part:BenchmarkPart):ArrayBuffer{
-  const tris=trianglesFor(part);
+export function createOrientaiBenchmarkStl(part:BenchmarkPart):ArrayBuffer{return encodeStl(trianglesFor(part),part);}
+function encodeStl(tris:Triangle[],part:string):ArrayBuffer{
   const buffer=new ArrayBuffer(84+tris.length*50),bytes=new Uint8Array(buffer),view=new DataView(buffer);
   const title="ORIENTAI synthetic benchmark "+part+"; geometry only; unqualified";
   for(let i=0;i<Math.min(80,title.length);i++)bytes[i]=title.charCodeAt(i);
