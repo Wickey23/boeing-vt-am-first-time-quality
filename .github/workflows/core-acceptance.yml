@@ -41,7 +41,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Core numerical regressions
-        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts tests/core-synthetic-scenarios.test.ts
+        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts tests/core-synthetic-scenarios.test.ts tests/core-thermal-study.test.ts
       - name: Generate reproducible synthetic dataset
         if: ${{ !cancelled() }}
         run: node --import tsx scripts/generate-core-synthetic-data.ts
