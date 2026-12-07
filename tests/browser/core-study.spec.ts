@@ -49,3 +49,35 @@ test("Core v1 blocks open mesh from continuing",async({page})=>{
  await expect(page.getByRole("button",{name:"Confirm dimensions",exact:true})).toBeDisabled();
  await expect(page.getByRole("button",{name:"Continue",exact:true})).toBeDisabled();
 });
+
+test("Core temperature: selected cube gets actual calculated heatmap and source-bound report",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:/Calibration cube/}).click();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByText("Temperature analysis (optional research study)",{exact:true}).click();
+ await page.getByRole("checkbox",{name:/I understand these are hypothetical/}).check();
+ await page.getByRole("button",{name:"Calculate temperature field"}).click();
+ await expect(page.getByText("99.17 °C",{exact:true}).first()).toBeVisible({timeout:45000});
+ await expect(page.getByText("Computed steady temperature · hypothetical inputs")).toBeVisible();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ const download=page.waitForEvent("download");
+ await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
+ const data=JSON.parse(await readFile((await (await download).path())!,"utf8"));
+ expect(data.thermalStudy.sourceSha256).toBe(data.source.fileHashSha256);
+ expect(data.thermalStudy.candidateId).toBe(data.selectedCandidate.id);
+ expect(data.thermalStudy.field.max).toBeCloseTo(99.1666667,4);
+ expect(data.thermalStudy.field.values.length).toBe(36);
+ expect(data.thermalStudy.provenance).toBe("HYPOTHETICAL_BOUNDARY_CONDITIONS");
+ await page.getByRole("button",{name:"Back",exact:true}).click();
+ await page.getByLabel("Thermal scenario").selectOption("zero");
+ await expect(page.getByRole("button",{name:"Calculate temperature field"})).toBeDisabled();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ const again=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
+ const changed=JSON.parse(await readFile((await (await again).path())!,"utf8"));
+ expect(changed.thermalStudy).toBeNull();
+});
