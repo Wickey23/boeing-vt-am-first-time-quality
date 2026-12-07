@@ -5,3 +5,5 @@
 .ocThermal{display:grid;gap:12px;padding-top:12px}.ocThermalInputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ocThermalInputs input{min-width:0;width:100%;padding:9px;border:1px solid #b9c8d6;border-radius:6px;background:#fff;color:#172c41;font:inherit}.ocPanel label.ocThermalConfirm{display:flex;align-items:flex-start;gap:7px;font-weight:400}.ocThermalLegend{display:flex;align-items:center;gap:8px;font-size:11px;color:#415b72}.ocThermalLegend i{flex:1;min-width:50px;height:12px;border-radius:4px;background:linear-gradient(90deg,#0025ff,#00ffff,#00ff00,#ffff00,#ff0000)}
 
 .ocLayerRaster{display:block;width:100%;height:230px;background:#e9eff5;border:1px solid #c4d4e2;border-radius:8px}.ocThermal input[type=range]{width:100%;accent-color:#195a8e}
+
+.ocPanel button.ocAeroDemo{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:15px;background:#e0efff;border:1px solid #7ca6cb;color:#174c79}.ocAeroDemo small{font-size:12px;font-weight:400;color:#40586f}
