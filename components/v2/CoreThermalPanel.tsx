@@ -4,8 +4,8 @@ import {THERMAL_PRESETS,THERMAL_NOTICE,validThermalInput,checkThermalField,type 
 import type {ThermalInput,ThermalField} from "@/lib/voxel-thermal";
 import type {Candidate} from "@/lib/orientation-engine";
 const labels:Record<keyof ThermalInput,string>={conductivityWmK:"Thermal conductivity (W/m·K)",baseTemperatureC:"Base temperature (°C)",topFluxWm2:"Top heat flux (W/m²)",resolution:"Voxel resolution (6–24)"};
-type Props={file:File;sha:string;identity:string;candidate:Candidate;unitScale:number;evidence:CoreThermalEvidence|null;onEvidence:(e:CoreThermalEvidence|null)=>void;onShow:(show:boolean)=>void};
-export default function CoreThermalPanel({file,sha,identity,candidate,unitScale,evidence,onEvidence,onShow}:Props){
+type Props={file:File;sha:string;identity:string;candidate:Candidate;unitScale:number;evidence:CoreThermalEvidence|null;onEvidence:(e:CoreThermalEvidence|null)=>void;onShow:(show:boolean)=>void;runRequest?:number};
+export default function CoreThermalPanel({file,sha,identity,candidate,unitScale,evidence,onEvidence,onShow,runRequest=0}:Props){
  const [input,setInput]=useState<ThermalInput>(()=>evidence?.field.input??{...THERMAL_PRESETS[1].input});
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const [reviewed,setReviewed]=useState(false);
@@ -37,13 +37,15 @@ export default function CoreThermalPanel({file,sha,identity,candidate,unitScale,
    try{w.postMessage({file:bytes,rotation:candidate.rotation,unitScale,input:settings},[bytes]);}catch{void fallback();}
   }catch(e){if(seq!==sequence.current)return;stop();setError(e instanceof Error?e.message:"Thermal solve failed");}
  }
+ const seenRun=useRef(runRequest);
+ useEffect(()=>{if(seenRun.current===runRequest)return;seenRun.current=runRequest;if(busy)return;if(!reviewed||!validThermalInput(input)||!candidate.feasible){setError("Review and confirm the hypothetical thermal boundary conditions before running the temperature study.");return;}void solve();},[runRequest]);
  const field=evidence?.field;
  return <div className="ocThermal">
  <h3>Optional temperature study</h3><p>{THERMAL_NOTICE}</p>
  <p><b>Synthetic inputs</b> · selected orientation {candidate.id}. Presets are not qualified material or machine parameters.</p>
  <label>Hypothetical scenario<select aria-label="Thermal scenario" value={THERMAL_PRESETS.find(p=>(Object.keys(input) as (keyof ThermalInput)[]).every(k=>p.input[k]===input[k]))?.id??"custom"} onChange={e=>{const p=THERMAL_PRESETS.find(p=>p.id===e.target.value);if(p)edit({...p.input});}}><option value="custom">Custom hypothetical inputs</option>{THERMAL_PRESETS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
  <div className="ocThermalInputs">{(Object.keys(labels) as (keyof ThermalInput)[]).map(k=><label key={k}>{labels[k]}<input type="number" step={k==="resolution"?1:"any"} value={Number.isFinite(input[k])?input[k]:""} onChange={e=>edit({...input,[k]:e.target.value===""?NaN:Number(e.target.value)})}/></label>)}</div>
- <label className="ocThermalConfirm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I understand these are hypothetical boundary conditions.</label>
+ <label className="ocThermalConfirm"><input type="checkbox" checked={reviewed} onChange={e=>{setReviewed(e.target.checked);setError("");}}/> I understand these are hypothetical boundary conditions.</label>
  {!candidate.feasible&&<p className="ocWarning">Select a geometrically feasible orientation to run this study.</p>}
  {!validThermalInput(input)&&<p className="ocWarning">Enter valid conductivity, base temperature, flux and integer voxel resolution.</p>}
  <button className="ocPrimary" disabled={!reviewed||!validThermalInput(input)||busy||!candidate.feasible} onClick={()=>void solve()}>{busy?"Calculating temperature…":"Calculate temperature field"}</button>
