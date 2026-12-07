@@ -59,7 +59,7 @@ test("Core temperature: selected cube gets actual calculated heatmap and source-
  await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
  await page.getByRole("button",{name:"Original pose",exact:true}).click();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
- await page.getByText("Temperature analysis (optional research study)",{exact:true}).click();
+ await page.getByRole("button",{name:"Temperature",exact:true}).click();
  await page.getByRole("checkbox",{name:/I understand these are hypothetical/}).check();
  await page.getByRole("button",{name:"Calculate temperature field"}).click();
  await expect(page.getByText("99.17 °C",{exact:true}).first()).toBeVisible({timeout:45000});
@@ -123,10 +123,10 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await expect(page.getByLabel("Orientation candidate")).toBeVisible();
  await page.getByRole("button",{name:"Original pose",exact:true}).click();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
- await page.getByText("LPBF process and material (optional)",{exact:true}).click();
+ await page.getByRole("button",{name:"LPBF process",exact:true}).click();
  await page.getByRole("button",{name:"Calculate LPBF energy indicators"}).click();
  await expect(page.getByText("62.50 J/mm³",{exact:true})).toBeVisible();
- await page.getByText("Sampled layer inspection (optional)",{exact:true}).click();
+ await page.getByRole("button",{name:"Layers",exact:true}).click();
  await page.getByLabel("XY sampling pitch (mm)",{exact:true}).fill("1");
  await page.getByRole("button",{name:"Calculate sampled layers"}).click();
  await expect(page.getByRole("img",{name:"Sampled STL cross section with candidate islands"})).toBeVisible({timeout:45000});
@@ -160,4 +160,33 @@ test("Core aerospace: fuselage skin is a real synthetic STL with provenance",asy
  expect(data.inspection.audit.openEdges).toBe(0);
  expect(data.inspection.audit.nonManifoldEdges).toBe(0);
  expect(data.localizedRisk.sourceSha256).toBe(data.source.fileHashSha256);
+});
+
+test("Core: layer and thermal studies recover when browser Worker construction is unavailable",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:/Calibration cube/}).click();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await expect(page.getByRole("region",{name:"Automatic LPBF failure-risk preflight"}).getByRole("button",{name:/Export source-hashed evidence JSON/})).toBeVisible();
+ await page.evaluate(()=>{window.Worker=class {constructor(){throw Error("Synthetic Worker startup failure");}} as unknown as typeof Worker;});
+ await page.getByRole("button",{name:"Layers",exact:true}).click();
+ await page.getByRole("button",{name:"Calculate sampled layers"}).click();
+ await expect(page.getByRole("img",{name:"Sampled STL cross section with candidate islands"})).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Temperature",exact:true}).click();
+ await page.getByRole("checkbox",{name:/I understand these are hypothetical/}).check();
+ await page.getByRole("button",{name:"Calculate temperature field"}).click();
+ await expect(page.getByText("99.17 °C",{exact:true}).first()).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Thin-wall / structural",exact:true}).click();
+ await page.getByRole("button",{name:"Calculate sampled wall thickness"}).click();
+ await expect(page.getByText("20.000 mm",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
+ const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
+ const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
+ expect(data.thermalStudy.field.max).toBeCloseTo(99.1666667,4);
+ expect(data.layerStudy.slices.grid.physicalLayers).toBe(20);
+ expect(data.aerospaceStudy.thickness.minMm).toBeCloseTo(20,4);
 });
