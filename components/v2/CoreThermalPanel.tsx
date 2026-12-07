@@ -20,19 +20,21 @@ export default function CoreThermalPanel({file,sha,identity,candidate,unitScale,
   if(!refine){onEvidence(null);onShow(false);}
   try{
    const bytes=await file.arrayBuffer();if(seq!==sequence.current)return;
-   const w=new Worker(new URL("../../workers/thermal.worker.ts",import.meta.url));worker.current=w;
-   timer.current=setTimeout(()=>{if(seq!==sequence.current)return;stop();setError("Thermal computation exceeded 120 seconds. Try lower resolution.");},120000);
-   w.onerror=()=>{if(seq!==sequence.current)return;stop();setError("Thermal worker failed.");};
-   w.onmessage=e=>{
-    if(seq!==sequence.current)return;stop();
-    if(!e.data.ok){setError(e.data.error||"Solver failed");return;}
-    const field=e.data.field as ThermalField;
+   const settings=refine?{...input,resolution:Math.min(24,Math.ceil(input.resolution*1.5))}:input;
+   let fallbackStarted=false;
+   const fallback=async()=>{if(fallbackStarted||seq!==sequence.current)return;fallbackStarted=true;worker.current?.terminate();clearTimeout(timer.current);try{if(file.size>1024*1024||settings.resolution>18)throw Error("Worker unavailable; local fallback requires STL ≤ 1 MB and resolution ≤ 18.");const {solvePartThermal}=await import("@/lib/voxel-thermal");if(seq!==sequence.current)return;finish({ok:true,field:solvePartThermal(await file.arrayBuffer(),candidate.rotation,unitScale,settings)});}catch(e){finish({ok:false,error:e instanceof Error?e.message:"Local thermal fallback failed"});}};
+   const finish=(data:any)=>{if(seq!==sequence.current)return;stop();
+    if(!data.ok){setError(data.error||"Solver failed");return;}
+    const field=data.field as ThermalField;
     if(!field||!checkThermalField(field)){setError("Nonfinite output or numerical balance check failed. Result withheld.");return;}
     const output:CoreThermalEvidence={identity,sourceSha256:sha,candidateId:candidate.id,rotation:{...candidate.rotation},unitScale,provenance:"HYPOTHETICAL_BOUNDARY_CONDITIONS",field,notice:THERMAL_NOTICE};
     if(refine&&previous){output.meshSensitivity={coarseResolution:previous.field.input.resolution,fineResolution:field.input.resolution,coarsePeakC:previous.field.max,finePeakC:field.max,peakDifferenceC:Math.abs(previous.field.max-field.max)};setInput(field.input);}
     onEvidence(output);onShow(true);
    };
-   w.postMessage({file:bytes,rotation:candidate.rotation,unitScale,input:refine?{...input,resolution:Math.min(24,Math.ceil(input.resolution*1.5))}:input},[bytes]);
+   let w:Worker;try{w=new Worker(new URL("../../workers/thermal.worker.ts",import.meta.url));worker.current=w;}catch{void fallback();return;}
+   timer.current=setTimeout(()=>{if(seq!==sequence.current)return;stop();setError("Thermal computation exceeded 120 seconds. Try lower resolution.");},120000);
+   w.onerror=e=>{e.preventDefault();void fallback();};w.onmessage=e=>finish(e.data);w.onmessageerror=()=>void fallback();
+   try{w.postMessage({file:bytes,rotation:candidate.rotation,unitScale,input:settings},[bytes]);}catch{void fallback();}
   }catch(e){if(seq!==sequence.current)return;stop();setError(e instanceof Error?e.message:"Thermal solve failed");}
  }
  const field=evidence?.field;
