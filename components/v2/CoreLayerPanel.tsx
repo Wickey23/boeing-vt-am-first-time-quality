@@ -2,8 +2,8 @@
 import {useEffect,useRef,useState} from "react";
 import type {Candidate} from "@/lib/orientation-engine";
 import {CORE_LAYER_NOTICE,type CoreLayerEvidence} from "@/lib/core-lpbf-study";
-type Props={file:File;sha:string;identity:string;candidate:Candidate;unitScale:number;configuredLayerMm:number;evidence:CoreLayerEvidence|null;onEvidence:(e:CoreLayerEvidence|null)=>void;index:number;onIndex:(i:number)=>void;cutEnabled:boolean;onCutEnabled:(v:boolean)=>void};
-export default function CoreLayerPanel({file,sha,identity,candidate,unitScale,configuredLayerMm,evidence,onEvidence,index,onIndex,cutEnabled,onCutEnabled}:Props){
+type Props={file:File;sha:string;identity:string;candidate:Candidate;unitScale:number;configuredLayerMm:number;evidence:CoreLayerEvidence|null;onEvidence:(e:CoreLayerEvidence|null)=>void;index:number;onIndex:(i:number)=>void;cutEnabled:boolean;onCutEnabled:(v:boolean)=>void;runRequest?:number};
+export default function CoreLayerPanel({file,sha,identity,candidate,unitScale,configuredLayerMm,evidence,onEvidence,index,onIndex,cutEnabled,onCutEnabled,runRequest=0}:Props){
  const [pitch,setPitch]=useState(evidence?.slices.grid.xyPitchMm??2),[thickness,setThickness]=useState(evidence?.slices.grid.layerThicknessMm??1),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const worker=useRef<Worker|null>(null),seq=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|undefined>();
  function stop(){seq.current++;worker.current?.terminate();worker.current=null;clearTimeout(timer.current);setBusy(false);}
@@ -23,6 +23,8 @@ export default function CoreLayerPanel({file,sha,identity,candidate,unitScale,co
    try{w.postMessage({file:bytes,options},[bytes]);}catch{void fallback();}
   }catch(e){if(token!==seq.current)return;stop();setError(e instanceof Error?e.message:"Layer calculation failed");}
  }
+ const seenRun=useRef(runRequest);
+ useEffect(()=>{if(seenRun.current===runRequest)return;seenRun.current=runRequest;if(busy)return;if(!valid||!candidate.feasible){setError("Review valid layer sampling settings and orientation before running.");return;}void calculate();},[runRequest]);
  const s=evidence?.slices,layer=s?.layers[Math.min(index,s.layers.length-1)],islands=evidence?.islands.islands.filter(i=>i.layer===layer?.layer)??[];
  const flagged=new Set(islands.flatMap(i=>i.cells.map(c=>c.x+","+c.y)));
  return <div className="ocThermal"><h3>Layer geometry and candidate islands</h3><p>{CORE_LAYER_NOTICE}</p>
