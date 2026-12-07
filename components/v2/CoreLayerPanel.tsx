@@ -12,11 +12,15 @@ export default function CoreLayerPanel({file,sha,identity,candidate,unitScale,co
  const valid=Number.isFinite(pitch)&&pitch>=.04&&pitch<=5&&Number.isFinite(thickness)&&thickness>=.01&&thickness<=1;
  async function calculate(){
   if(!valid||busy||!candidate.feasible)return;stop();setError("");onEvidence(null);setIndex(0);setBusy(true);const token=seq.current;
-  try{const bytes=await file.arrayBuffer();if(token!==seq.current)return;const w=new Worker(new URL("../../workers/core-layers.worker.ts",import.meta.url));worker.current=w;
+  try{const bytes=await file.arrayBuffer();if(token!==seq.current)return;const options={unitScaleToMm:unitScale,rotationDeg:candidate.rotation,xyPitchMm:pitch,layerThicknessMm:thickness};
+   const finish=(data:any)=>{if(token!==seq.current)return;stop();const {ok,slices,islands,error}=data;if(!ok||!slices||!islands||slices.partSha256!==sha||islands.partSha256!==sha){setError(error??"Layer source identity mismatch.");return;}onEvidence({identity,sourceSha256:sha,candidateId:candidate.id,configuredLayerMm,slices,islands,notice:CORE_LAYER_NOTICE});};
+   let fallbackStarted=false;
+   const fallback=async()=>{if(fallbackStarted||token!==seq.current)return;fallbackStarted=true;worker.current?.terminate();clearTimeout(timer.current);try{if(file.size>1024*1024)throw Error("Worker unavailable; local fallback is limited to STL files up to 1 MB.");const {slicePhysicalStl}=await import("@/lib/lpbf-physical-slicer");const {reviewPhysicalLayerIslands}=await import("@/lib/lpbf-layer-island-review");if(token!==seq.current)return;const slices=await slicePhysicalStl(await file.arrayBuffer(),options);finish({ok:true,slices,islands:reviewPhysicalLayerIslands(slices)});}catch(e){finish({ok:false,error:e instanceof Error?e.message:"Local layer fallback failed"});}};
+   let w:Worker;try{w=new Worker(new URL("../../workers/core-layers.worker.ts",import.meta.url));worker.current=w;}catch{void fallback();return;}
    timer.current=setTimeout(()=>{if(token!==seq.current)return;stop();setError("Layer worker timed out; use coarser sampling.");},120000);
-   w.onerror=()=>{if(token!==seq.current)return;stop();setError("Layer worker failed.");};
-   w.onmessage=e=>{if(token!==seq.current)return;stop();const {ok,slices,islands,error}=e.data;if(!ok||!slices||!islands||slices.partSha256!==sha||islands.partSha256!==sha){setError(error??"Layer source identity mismatch.");return;}onEvidence({identity,sourceSha256:sha,candidateId:candidate.id,configuredLayerMm,slices,islands,notice:CORE_LAYER_NOTICE});};
-   w.postMessage({file:bytes,options:{unitScaleToMm:unitScale,rotationDeg:candidate.rotation,xyPitchMm:pitch,layerThicknessMm:thickness}},[bytes]);
+   w.onerror=e=>{e.preventDefault();void fallback();};
+   w.onmessage=e=>finish(e.data);w.onmessageerror=()=>void fallback();
+   try{w.postMessage({file:bytes,options},[bytes]);}catch{void fallback();}
   }catch(e){if(token!==seq.current)return;stop();setError(e instanceof Error?e.message:"Layer calculation failed");}
  }
  const s=evidence?.slices,layer=s?.layers[Math.min(index,s.layers.length-1)],islands=evidence?.islands.islands.filter(i=>i.layer===layer?.layer)??[];
