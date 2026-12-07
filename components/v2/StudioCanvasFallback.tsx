@@ -3,11 +3,11 @@ import {useEffect,useRef,useState} from "react";
 import {Color,Euler,Vector3} from "three";
 import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 type P={x:number;y:number;z:number};
-type Props={url?:string;buildFraction?:number;thumbnail?:boolean;rotation?:P;unitScale?:number;highlightTriangles?:number[];showOverhangs?:boolean;overhangDeg?:number;field?:{values:number[];min:number;max:number}};
+type Props={url?:string;buildFraction?:number;cutHeightMm?:number;thumbnail?:boolean;rotation?:P;unitScale?:number;highlightTriangles?:number[];showOverhangs?:boolean;overhangDeg?:number;field?:{values:number[];min:number;max:number}};
 type Face={id:number;points:P[]};
 const cap=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
 /** Fallback renders actual STL triangles on a 2D canvas; no physical field is implied. */
-export default function StudioCanvasFallback({url,buildFraction=1,thumbnail=false,rotation,unitScale=1,highlightTriangles,showOverhangs=false,overhangDeg=45,field}:Props){
+export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,thumbnail=false,rotation,unitScale=1,highlightTriangles,showOverhangs=false,overhangDeg=45,field}:Props){
  const canvas=useRef<HTMLCanvasElement>(null);
  const [triangles,setTriangles]=useState<Face[]>([]);
  const [error,setError]=useState("");
@@ -62,12 +62,13 @@ export default function StudioCanvasFallback({url,buildFraction=1,thumbnail=fals
   if(!triangles.length)return;
   let high=.001,radius=.001;
   for(const face of triangles)for(const p of face.points){high=Math.max(high,p.y);radius=Math.max(radius,Math.hypot(p.x,p.z),p.y);}
-  const cutoff=high*cap(buildFraction,0,1);
+  const cutoff=cutHeightMm===undefined?high*cap(buildFraction,0,1):cap(cutHeightMm,0,high);
   const span=Math.min(size.w,size.h)*.38/radius*zoom;
   const cy=Math.cos(yaw),sy=Math.sin(yaw);
   const pitch=.52,sp=Math.sin(pitch),cp=Math.cos(pitch);
   const projected:{poly:P[];depth:number;brightness:number;flag:boolean;temperatureColor?:string}[]=[];
   const focused=new Set(highlightTriangles??[]);
+  const sectionLines:P[][]=[];
   for(const face of triangles){
    const tri=face.points;
    const u3=new Vector3(tri[1].x-tri[0].x,tri[1].y-tri[0].y,tri[1].z-tri[0].z),v3=new Vector3(tri[2].x-tri[0].x,tri[2].y-tri[0].y,tri[2].z-tri[0].z);
@@ -86,6 +87,7 @@ export default function StudioCanvasFallback({url,buildFraction=1,thumbnail=fals
     const rx=p.x*cy-p.z*sy,rz=p.x*sy+p.z*cy;
     return {x:size.w/2+rx*span,y:size.h*.57-(p.y*cp-rz*sp-high*.35)*span,z:rz*cp+p.y*sp};
    });
+   if(cutHeightMm!==undefined&&tri.some(p=>p.y>cutoff+1e-7)&&tri.some(p=>p.y<cutoff-1e-7)){const edge=poly.filter((p,i)=>Math.abs(clipped[i].y-cutoff)<1e-7);if(edge.length===2)sectionLines.push(edge);}
    const u=poly[1],v=poly[0],w=poly[2];
    const brightness=cap(.52+((u.x-v.x)*(w.y-v.y)-(u.y-v.y)*(w.x-v.x))/(radius*radius*span*span)*12,.23,.88);
    projected.push({poly,depth:poly.reduce((a,p)=>a+p.z,0)/poly.length,brightness,flag,temperatureColor:field&&field.values.length>face.id*3+2?new Color().setHSL((1-(field.values[face.id*3]+field.values[face.id*3+1]+field.values[face.id*3+2]-3*field.min)/(3*Math.max(field.max-field.min,1e-12)))*.67,1,.5).getStyle():undefined});
@@ -96,8 +98,9 @@ export default function StudioCanvasFallback({url,buildFraction=1,thumbnail=fals
    const intensity=Math.round(157+face.brightness*75);
    ctx.fillStyle=face.temperatureColor??(face.flag?"#ef8b31":focused.size?"#546c83":`rgb(${intensity-13},${intensity-3},${intensity+4})`);ctx.fill();
   }
- },[size,triangles,yaw,zoom,buildFraction,highlightTriangles,showOverhangs,overhangDeg,field]);
- return <div className={"psFallback"+(thumbnail?" psThumbnailRenderer":"")} aria-label={thumbnail?"Actual STL model thumbnail":"STL viewer without WebGL"}>
+  ctx.strokeStyle="#ff9b36";ctx.lineWidth=1.4;for(const line of sectionLines){ctx.beginPath();ctx.moveTo(line[0].x,line[0].y);ctx.lineTo(line[1].x,line[1].y);ctx.stroke();}
+ },[size,triangles,yaw,zoom,buildFraction,cutHeightMm,highlightTriangles,showOverhangs,overhangDeg,field]);
+ return <div className={"psFallback"+(thumbnail?" psThumbnailRenderer":"")} data-cut-height-mm={cutHeightMm} aria-label={thumbnail?"Actual STL model thumbnail":"STL viewer without WebGL"}>
   <canvas ref={canvas} role="img" aria-label="Canvas projection of uploaded STL geometry"
    onPointerDown={e=>{drag.current={x:e.clientX,yaw};e.currentTarget.setPointerCapture(e.pointerId);}}
    onPointerMove={e=>{if(drag.current)setYaw(drag.current.yaw+(e.clientX-drag.current.x)*.008);}}
