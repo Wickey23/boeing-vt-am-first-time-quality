@@ -1,0 +1,57 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import {THERMAL_PRESETS,THERMAL_NOTICE,validThermalInput,checkThermalField,type CoreThermalEvidence} from "@/lib/core-thermal-study";
+import type {ThermalInput,ThermalField} from "@/lib/voxel-thermal";
+import type {Candidate} from "@/lib/orientation-engine";
+const labels:Record<keyof ThermalInput,string>={conductivityWmK:"Thermal conductivity (W/m·K)",baseTemperatureC:"Base temperature (°C)",topFluxWm2:"Top heat flux (W/m²)",resolution:"Voxel resolution (6–24)"};
+type Props={file:File;sha:string;identity:string;candidate:Candidate;unitScale:number;evidence:CoreThermalEvidence|null;onEvidence:(e:CoreThermalEvidence|null)=>void;onShow:(show:boolean)=>void};
+export default function CoreThermalPanel({file,sha,identity,candidate,unitScale,evidence,onEvidence,onShow}:Props){
+ const [input,setInput]=useState<ThermalInput>(()=>evidence?.field.input??{...THERMAL_PRESETS[1].input});
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [reviewed,setReviewed]=useState(false);
+ const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|undefined>(),sequence=useRef(0);
+ function stop(){sequence.current++;worker.current?.terminate();worker.current=null;clearTimeout(timer.current);setBusy(false);}
+ useEffect(()=>()=>{sequence.current++;worker.current?.terminate();clearTimeout(timer.current);},[]);
+ function edit(p:ThermalInput){stop();onEvidence(null);onShow(false);setInput(p);setReviewed(false);setError("");}
+ async function solve(refine=false){
+  if(!reviewed||!validThermalInput(input)||!candidate.feasible||busy)return;
+  stop();setError("");setBusy(true);
+  const seq=sequence.current,previous=evidence;
+  if(!refine){onEvidence(null);onShow(false);}
+  try{
+   const bytes=await file.arrayBuffer();if(seq!==sequence.current)return;
+   const w=new Worker(new URL("../../workers/thermal.worker.ts",import.meta.url));worker.current=w;
+   timer.current=setTimeout(()=>{if(seq!==sequence.current)return;stop();setError("Thermal computation exceeded 120 seconds. Try lower resolution.");},120000);
+   w.onerror=()=>{if(seq!==sequence.current)return;stop();setError("Thermal worker failed.");};
+   w.onmessage=e=>{
+    if(seq!==sequence.current)return;stop();
+    if(!e.data.ok){setError(e.data.error||"Solver failed");return;}
+    const field=e.data.field as ThermalField;
+    if(!field||!checkThermalField(field)){setError("Nonfinite output or numerical balance check failed. Result withheld.");return;}
+    const output:CoreThermalEvidence={identity,sourceSha256:sha,candidateId:candidate.id,rotation:{...candidate.rotation},unitScale,provenance:"HYPOTHETICAL_BOUNDARY_CONDITIONS",field,notice:THERMAL_NOTICE};
+    if(refine&&previous){output.meshSensitivity={coarseResolution:previous.field.input.resolution,fineResolution:field.input.resolution,coarsePeakC:previous.field.max,finePeakC:field.max,peakDifferenceC:Math.abs(previous.field.max-field.max)};setInput(field.input);}
+    onEvidence(output);onShow(true);
+   };
+   w.postMessage({file:bytes,rotation:candidate.rotation,unitScale,input:refine?{...input,resolution:Math.min(24,Math.ceil(input.resolution*1.5))}:input},[bytes]);
+  }catch(e){if(seq!==sequence.current)return;stop();setError(e instanceof Error?e.message:"Thermal solve failed");}
+ }
+ const field=evidence?.field;
+ return <div className="ocThermal">
+ <h3>Optional temperature study</h3><p>{THERMAL_NOTICE}</p>
+ <p><b>Synthetic inputs</b> · selected orientation {candidate.id}. Presets are not qualified material or machine parameters.</p>
+ <label>Hypothetical scenario<select aria-label="Thermal scenario" value={THERMAL_PRESETS.find(p=>(Object.keys(input) as (keyof ThermalInput)[]).every(k=>p.input[k]===input[k]))?.id??"custom"} onChange={e=>{const p=THERMAL_PRESETS.find(p=>p.id===e.target.value);if(p)edit({...p.input});}}><option value="custom">Custom hypothetical inputs</option>{THERMAL_PRESETS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+ <div className="ocThermalInputs">{(Object.keys(labels) as (keyof ThermalInput)[]).map(k=><label key={k}>{labels[k]}<input type="number" step={k==="resolution"?1:"any"} value={Number.isFinite(input[k])?input[k]:""} onChange={e=>edit({...input,[k]:e.target.value===""?NaN:Number(e.target.value)})}/></label>)}</div>
+ <label className="ocThermalConfirm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I understand these are hypothetical boundary conditions.</label>
+ {!candidate.feasible&&<p className="ocWarning">Select a geometrically feasible orientation to run this study.</p>}
+ {!validThermalInput(input)&&<p className="ocWarning">Enter valid conductivity, base temperature, flux and integer voxel resolution.</p>}
+ <button className="ocPrimary" disabled={!reviewed||!validThermalInput(input)||busy||!candidate.feasible} onClick={()=>void solve()}>{busy?"Calculating temperature…":"Calculate temperature field"}</button>
+ {busy&&<button onClick={stop}>Cancel thermal calculation</button>}
+ {error&&<p role="alert" className="ocWarning">{error}</p>}
+ {field&&<><div className="ocStats"><div><small>Minimum cell</small><strong>{field.min.toFixed(2)} °C</strong></div><div><small>Maximum cell</small><strong>{field.max.toFixed(2)} °C</strong></div><div><small>Occupied cells</small><strong>{field.mesh.cells}</strong></div></div>
+ <div className="ocThermalLegend"><span>{field.min.toFixed(2)} °C</span><i/><span>{field.max.toFixed(2)} °C</span></div>
+ <p>Numerical residual {field.solver.relativeResidual.toExponential(2)} · energy imbalance {(field.solver.relativeEnergyImbalance*100).toExponential(2)}% · voxel size {field.mesh.cellSizeMm.toFixed(3)} mm. Surface colors are nearest-cell projections.</p>
+ <div className="ocCompareButtons"><button onClick={()=>onShow(true)}>Show temperature field</button><button onClick={()=>onShow(false)}>Show plain geometry</button><button disabled={busy||!reviewed||input.resolution>=24} onClick={()=>void solve(true)}>Refine thermal mesh</button></div>
+ {evidence?.meshSensitivity&&<p>Peak difference at {evidence.meshSensitivity.coarseResolution} vs {evidence.meshSensitivity.fineResolution} voxels: {evidence.meshSensitivity.peakDifferenceC.toFixed(3)} °C. Two-resolution sensitivity, not proof of convergence.</p>}
+ </>}
+ </div>;
+}
