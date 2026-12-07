@@ -132,8 +132,9 @@ export async function slicePhysicalStl(stl:ArrayBuffer,opts:SliceOptions):Promis
   }
   if(rays.every(r=>r.length===0))continue;
   for(let layer=0;layer<numLayers;layer++){
-   const z=min.z+(layer+.5)*d;
-   if(z>=max.z)break;
+   const lower=min.z+layer*d,upper=Math.min(max.z,lower+d);
+   const z=(lower+upper)/2;
+   if(upper<=lower)break;
    const count=rays.reduce((n,cross)=>n+(insideAt(cross,z)?1:0),0);
    if(count)layerMaps[layer].set(iy*columns+ix,count/4);
   }
@@ -142,7 +143,7 @@ export async function slicePhysicalStl(stl:ArrayBuffer,opts:SliceOptions):Promis
   const cells:PhysicalSliceCell[]=[...m].map(([index,coverage])=>({x:index%columns,y:Math.floor(index/columns),coverage}));
   const area=cells.reduce((sum,c)=>sum+c.coverage*p*p,0);
   return {layer:i,bottomZMm:min.z+i*d,topZMm:Math.min(max.z,min.z+(i+1)*d),
-   sampleZMm:min.z+(i+.5)*d,areaMm2:area,
+   sampleZMm:(min.z+i*d+Math.min(max.z,min.z+(i+1)*d))/2,areaMm2:area,
    estimatedVolumeMm3:area*Math.max(0,Math.min(d,max.z-(min.z+i*d))),
    partialCells:cells.filter(c=>c.coverage!==1).length,cells};
  });
