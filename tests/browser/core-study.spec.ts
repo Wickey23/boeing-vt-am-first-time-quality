@@ -1,4 +1,5 @@
-import {test,expect} from "@playwright/test";
+import {test,expect,type Page} from "@playwright/test";
+async function openBuildPanel(page:Page,name:string){const b=page.getByRole("button",{name,exact:true});if(await b.getAttribute("aria-pressed")!=="true")await b.click();}
 import {readFile} from "node:fs/promises";
 for(const name of ["Bridge structure","L-bracket"]){
  test("Core v1: "+name+" import, orientation, risk and exports",async({page})=>{
@@ -60,7 +61,7 @@ test("Core temperature: selected cube gets actual calculated heatmap and source-
  await page.getByRole("button",{name:"Original pose",exact:true}).click();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
- await page.getByRole("button",{name:"Temperature",exact:true}).click();
+ await openBuildPanel(page,"Temperature");
  await page.getByRole("checkbox",{name:/I understand these are hypothetical/}).check();
  await page.getByRole("button",{name:"Calculate temperature field"}).click();
  await expect(page.getByText("99.17 °C",{exact:true}).first()).toBeVisible({timeout:45000});
@@ -125,11 +126,11 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await page.getByRole("button",{name:"Original pose",exact:true}).click();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
- await page.getByRole("button",{name:"Process setup",exact:true}).click();
+ await openBuildPanel(page,"Process setup");
  await page.getByRole("button",{name:"Calculate LPBF energy indicators"}).click();
  await expect(page.getByText("62.50 J/mm³",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
- await page.getByRole("button",{name:"Layer inspection",exact:true}).click();
+ await openBuildPanel(page,"Layer inspection");
  await page.getByLabel("XY sampling pitch (mm)",{exact:true}).fill("1");
  await page.getByRole("button",{name:"Calculate sampled layers"}).click();
  await expect(page.getByRole("img",{name:"Sampled STL cross section with candidate islands"})).toBeVisible({timeout:45000});
@@ -143,10 +144,10 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await expect(cut).toHaveCount(0);
  await page.getByRole("button",{name:"Show section cut",exact:true}).click();
  await expect(cut).toHaveAttribute("data-cut-height-mm","6.5");
- await page.getByRole("button",{name:"LPBF assessment",exact:true}).click();
+ await openBuildPanel(page,"LPBF assessment");
  await expect(page.getByText("Nominal volumetric energy density: 62.5 J/mm³. No qualified process window.")).toBeVisible();
- await expect(cut).toHaveCount(0);
- await page.getByRole("button",{name:"Layer inspection",exact:true}).click();
+ await expect(cut).toHaveAttribute("data-cut-height-mm","6.5");
+ await openBuildPanel(page,"Layer inspection");
  await expect(cut).toHaveAttribute("data-cut-height-mm","6.5");
 
  await page.getByRole("button",{name:"Continue",exact:true}).click();
@@ -192,11 +193,11 @@ test("Core: layer and thermal studies recover when browser Worker construction i
  await expect(page.getByRole("region",{name:"Automatic LPBF failure-risk preflight"}).getByRole("button",{name:/Export source-hashed evidence JSON/})).toBeVisible();
  await page.evaluate(()=>{window.Worker=class {constructor(){throw Error("Synthetic Worker startup failure");}} as unknown as typeof Worker;});
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
- await page.getByRole("button",{name:"Layer inspection",exact:true}).click();
+ await openBuildPanel(page,"Layer inspection");
  await page.getByRole("button",{name:"Calculate sampled layers"}).click();
  await expect(page.getByRole("img",{name:"Sampled STL cross section with candidate islands"})).toBeVisible({timeout:45000});
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
- await page.getByRole("button",{name:"Temperature",exact:true}).click();
+ await openBuildPanel(page,"Temperature");
  await page.getByRole("checkbox",{name:/I understand these are hypothetical/}).check();
  await page.getByRole("button",{name:"Calculate temperature field"}).click();
  await expect(page.getByText("99.17 °C",{exact:true}).first()).toBeVisible({timeout:45000});
@@ -209,4 +210,28 @@ test("Core: layer and thermal studies recover when browser Worker construction i
  expect(data.thermalStudy.field.max).toBeCloseTo(99.1666667,4);
  expect(data.layerStudy.slices.grid.physicalLayers).toBe(20);
  expect(data.aerospaceStudy.thickness.minMm).toBeCloseTo(20,4);
+});
+
+test("Failure-risk demo: real thin-wall and down-facing measurements explain unsupported original pose",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:/Failure-risk demo: thin-wall cantilever/}).click();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
+ await openBuildPanel(page,"LPBF assessment");
+ await expect(page.getByText("Down-facing geometry: sagging / poor downskin risk if unsupported",{exact:true})).toBeVisible({timeout:45000});
+ await expect(page.getByText("Thin-wall dimensional / stability concern",{exact:true})).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Locate thin walls in 3D"}).click();
+ await expect(page.getByText(/source triangles highlighted/)).toBeVisible();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
+ const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
+ const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
+ expect(data.dataProvenance).toBe("SYNTHETIC_GEOMETRY");
+ expect(data.failureAssessment.sourceSha256).toBe(data.source.fileHashSha256);
+ expect(data.failureAssessment.decision).toBe("REVIEW_BEFORE_BUILD");
+ expect(data.wallReview.minMm).toBeCloseTo(.8,4);
+ expect(data.failureAssessment.findings.some((f:{code:string})=>f.code==="THIN_WALL")).toBe(true);
 });
