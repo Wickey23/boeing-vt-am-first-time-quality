@@ -105,6 +105,11 @@ function fuselageProfile():ProfilePoint[]{
 }
 export function createFuselagePanelStl():ArrayBuffer{return encodeStl(profilePrism(fuselageProfile(),FUSELAGE_PANEL.axialLengthMm),FUSELAGE_PANEL.id);}
 export function fuselageNominalVolumeMm3(){const p=fuselageProfile();return Math.abs(p.reduce((sum,v,i)=>sum+v[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*v[1],0))*FUSELAGE_PANEL.axialLengthMm/2;}
+/** Deliberately challenging single-solid aerospace-style cantilever coupon. */
+export const FAILURE_DEMO={id:"thin-wall-cantilever",name:"Failure-risk demo: thin-wall cantilever",filename:"synthetic-thin-wall-cantilever.stl",webMm:.8,roofMm:1,unsupportedReachMm:28.2,depthMm:12,reviewWallMm:1.5,notice:"Synthetic unsupported build challenge; the 1.5 mm wall requirement is a declared teaching criterion, not a machine qualification. No measured failure."} as const;
+export function createFailureDemoStl():ArrayBuffer{
+ return encodeStl(profilePrism([[0,0],[6,0],[6,3],[3.8,3],[3.8,29],[32,29],[32,30],[3,30],[3,3],[0,3]],FAILURE_DEMO.depthMm),FAILURE_DEMO.id);
+}
 /** Make a standalone binary STL without depending on WebGL, servers or Three.js. */
 export function createOrientaiBenchmarkStl(part:BenchmarkPart):ArrayBuffer{return encodeStl(trianglesFor(part),part);}
 function encodeStl(tris:Triangle[],part:string):ArrayBuffer{
