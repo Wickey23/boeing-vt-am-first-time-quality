@@ -96,7 +96,7 @@ export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,th
   for(const face of projected){
    ctx.beginPath();face.poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
    const intensity=Math.round(157+face.brightness*75);
-   ctx.fillStyle=face.temperatureColor??(face.flag?"#ef8b31":focused.size?"#546c83":`rgb(${intensity-13},${intensity-3},${intensity+4})`);ctx.fill();
+   ctx.fillStyle=face.temperatureColor??(face.flag?"#ef8b31":focused.size?"#546c83":`rgb(${intensity-13},${intensity-3},${intensity+4})`);ctx.fill();if(field&&face.flag&&focused.size){ctx.strokeStyle="#ff35b7";ctx.lineWidth=1.5;ctx.stroke();}
   }
   ctx.strokeStyle="#ff9b36";ctx.lineWidth=1.4;for(const line of sectionLines){ctx.beginPath();ctx.moveTo(line[0].x,line[0].y);ctx.lineTo(line[1].x,line[1].y);ctx.stroke();}
  },[size,triangles,yaw,zoom,buildFraction,cutHeightMm,highlightTriangles,showOverhangs,overhangDeg,field]);
