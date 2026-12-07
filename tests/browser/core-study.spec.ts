@@ -81,3 +81,35 @@ test("Core temperature: selected cube gets actual calculated heatmap and source-
  const changed=JSON.parse(await readFile((await (await again).path())!,"utf8"));
  expect(changed.thermalStudy).toBeNull();
 });
+
+test("Core constraints: changed machine envelope invalidates prior ranking and blocks all cube poses",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:/Calibration cube/}).click();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible();
+ await page.getByText("Study assumptions and manufacturing constraints",{exact:true}).click();
+ await page.getByLabel("Build envelope X (mm)",{exact:true}).fill("10");
+ await page.getByLabel("Build envelope Y (mm)",{exact:true}).fill("10");
+ await page.getByLabel("Build envelope Z (mm)",{exact:true}).fill("10");
+ await page.getByLabel("Assumed layer thickness (mm)",{exact:true}).fill("0.05");
+ await page.getByRole("button",{name:"Apply manufacturing constraints"}).click();
+ await expect(page.getByLabel("Orientation candidate")).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"Continue",exact:true})).toBeDisabled();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByText(/No sampled orientation meets/)).toBeVisible();
+ await expect(page.getByRole("button",{name:"Top feasible pose"})).toBeDisabled();
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await expect(page.getByText("400 layers",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await expect(page.getByText("Part exceeds configured build envelope",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
+ const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
+ expect(data.configuration.x).toBe(10);
+ expect(data.configuration.layerHeightMm).toBe(.05);
+ expect(data.recommendedCandidate).toBeNull();
+ expect(data.selectedCandidate.estimatedLayers).toBe(400);
+ expect(data.localizedRisk.findings.some((f:{code:string})=>f.code==="ENVELOPE_FIT")).toBe(true);
+});
