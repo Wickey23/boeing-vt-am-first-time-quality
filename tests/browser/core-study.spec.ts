@@ -235,3 +235,33 @@ test("Failure-risk demo: real thin-wall and down-facing measurements explain uns
  expect(data.wallReview.minMm).toBeCloseTo(.8,4);
  expect(data.failureAssessment.findings.some((f:{code:string})=>f.code==="THIN_WALL")).toBe(true);
 });
+
+test("LPBF thermal history: source-bound transient timeline synchronizes model cut and export",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:/Calibration cube/}).click();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
+ await openBuildPanel(page,"Thermal history");
+ await page.getByLabel("Assumed recoat time / nominal layer (s)",{exact:true}).fill("0");
+ await page.getByLabel("Effective retained-energy fraction (0–1)",{exact:true}).fill("0");
+ await page.getByLabel("Plate temperature (°C)",{exact:true}).fill("25");
+ await page.getByRole("checkbox",{name:/I have reviewed the hypothetical transient model assumptions/}).check();
+ await page.getByRole("button",{name:"Calculate LPBF thermal history"}).click();
+ await expect(page.getByRole("slider",{name:"3D thermal history position"})).toBeVisible({timeout:60000});
+ const cut=page.locator(".ocCanvas [data-cut-height-mm]");
+ await expect(cut).toHaveAttribute("data-cut-height-mm","2.5");
+ await page.getByRole("slider",{name:"3D thermal history position"}).fill("7");
+ await expect(page.getByRole("slider",{name:"Thermal slab timeline"})).toHaveValue("7");
+ await expect(cut).toHaveAttribute("data-cut-height-mm","20");
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
+ const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
+ const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
+ expect(data.transientThermalStudy.sourceSha256).toBe(data.source.fileHashSha256);
+ expect(data.transientThermalStudy.result.mesh.virtualSlabs).toBe(8);
+ expect(data.transientThermalStudy.result.summary.absorbedEnergyJ).toBe(0);
+ expect(data.transientThermalStudy.result.summary.peakSolidTemperatureC).toBeCloseTo(25,6);
+});
