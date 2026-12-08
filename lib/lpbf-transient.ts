@@ -133,7 +133,7 @@ export function simulateLpbfTransient(
  const byZ=new Map<number,number[]>();
  cells.forEach((c,i)=>{const group=byZ.get(c[2])??[];group.push(i);byZ.set(c[2],group);});
  const size=new THREE.Vector3();box.getSize(size);
- const nominalLayers=Math.ceil(size.z/input.layerThicknessMm);
+ const nominalLayers=Math.max(1,Math.ceil(size.z/input.layerThicknessMm-1e-9));
  const hM=h/1000,capJ=input.densityKgM3*input.specificHeatJKgK*hM**3;
  const alpha=input.conductivityWmK/(input.densityKgM3*input.specificHeatJKgK);
  const maxDt=0.38/(6*alpha/(hM*hM)+6*input.convectionWm2K/(input.densityKgM3*input.specificHeatJKgK*hM));
