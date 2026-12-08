@@ -110,6 +110,20 @@ export const FAILURE_DEMO={id:"thin-wall-cantilever",name:"Failure-risk demo: th
 export function createFailureDemoStl():ArrayBuffer{
  return encodeStl(profilePrism([[0,0],[6,0],[6,3],[3.8,3],[3.8,29],[32,29],[32,30],[3,30],[3,3],[0,3]],FAILURE_DEMO.depthMm),FAILURE_DEMO.id);
 }
+/** Simplified aerospace-inspired teaching geometries; not flight hardware. */
+const AEROSPACE_PROFILES=[
+ {id:"aerospace-hat-stiffener",name:"Hat-section stiffener",purpose:"Compare thin flanges, overhangs and orientation-dependent support requirements",depth:36,profile:[[0,0],[10,0],[13,15],[27,15],[30,0],[40,0],[40,2],[32,2],[29,17],[11,17],[8,2],[0,2]]},
+ {id:"aerospace-tapered-bracket",name:"Tapered mounting bracket",purpose:"Examine thick-to-thin transitions, tapered reinforcement and heat-flow paths",depth:18,profile:[[0,0],[36,0],[36,6],[12,6],[5,32],[0,32]]},
+ {id:"aerospace-channel-rail",name:"Open channel mounting rail",purpose:"Compare pocket geometry, parallel thin walls and build orientation",depth:36,profile:[[0,0],[32,0],[32,24],[29,24],[29,3],[3,3],[3,24],[0,24]]}
+] as const;
+export type AerospaceBenchmarkPart=typeof AEROSPACE_PROFILES[number]["id"];
+export const AEROSPACE_BENCHMARKS=AEROSPACE_PROFILES.map(p=>({id:p.id,name:p.name,purpose:p.purpose,nominalVolumeMm3:Math.abs(p.profile.reduce((sum,v,i)=>{const n=p.profile[(i+1)%p.profile.length];return sum+v[0]*n[1]-n[0]*v[1];},0))*p.depth/2,nominalHeightMm:Math.max(...p.profile.map(v=>v[1]))}));
+export function createAerospaceBenchmarkStl(part:AerospaceBenchmarkPart):ArrayBuffer{
+ const p=AEROSPACE_PROFILES.find(p=>p.id===part);
+ if(!p)throw Error("Unknown aerospace demonstration geometry.");
+ return encodeStl(profilePrism(p.profile,p.depth),part);
+}
+
 /** Make a standalone binary STL without depending on WebGL, servers or Three.js. */
 export function createOrientaiBenchmarkStl(part:BenchmarkPart):ArrayBuffer{return encodeStl(trianglesFor(part),part);}
 function encodeStl(tris:Triangle[],part:string):ArrayBuffer{
