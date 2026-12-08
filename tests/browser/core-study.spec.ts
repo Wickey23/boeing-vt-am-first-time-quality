@@ -151,6 +151,12 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await expect(page.getByText(/sampled area 180.00 mm²/)).toBeVisible();
  const cut=page.locator(".ocCanvas [data-cut-height-mm]");
  await expect(cut).toHaveAttribute("data-cut-height-mm","0.5",{timeout:45000});
+ await page.getByRole("button",{name:"Play build",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"3D layer position"})).not.toHaveValue("0",{timeout:5000});
+ await page.getByRole("button",{name:"Pause playback",exact:true}).click();
+ await page.getByRole("button",{name:"Restart",exact:true}).click();
+ await expect(cut).toHaveAttribute("data-cut-height-mm","0.5");
+
  await page.getByRole("slider",{name:"3D layer position"}).fill("6");
  await expect(page.getByRole("slider",{name:"Sample slice index"})).toHaveValue("6");
  await expect(cut).toHaveAttribute("data-cut-height-mm","6.5");
