@@ -1,11 +1,12 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {Color,Euler,Vector3} from "three";
+import {Euler,Vector3} from "three";
 import {STLLoader} from "three/examples/jsm/loaders/STLLoader.js";
 type P={x:number;y:number;z:number};
 type Props={url?:string;buildFraction?:number;cutHeightMm?:number;thumbnail?:boolean;rotation?:P;unitScale?:number;highlightTriangles?:number[];showOverhangs?:boolean;overhangDeg?:number;field?:{values:number[];min:number;max:number}};
 type Face={id:number;points:P[]};
 const cap=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
+function fieldRamp(value:number,min:number,max:number){const stops=[[5,0,255],[0,186,255],[0,255,115],[237,255,0],[255,133,0],[255,5,0]];const t=cap(max-min>1e-12?(value-min)/(max-min):.5,0,1)*5,i=Math.min(4,Math.floor(t)),f=t-i;return `rgb(${stops[i].map((v,j)=>Math.round(v+(stops[i+1][j]-v)*f)).join(",")})`;}
 /** Fallback renders actual STL triangles on a 2D canvas; no physical field is implied. */
 export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,thumbnail=false,rotation,unitScale=1,highlightTriangles,showOverhangs=false,overhangDeg=45,field}:Props){
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -94,7 +95,7 @@ export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,th
    if(cutHeightMm!==undefined&&tri.some(p=>p.y>cutoff+1e-7)&&tri.some(p=>p.y<cutoff-1e-7)){const edge=poly.filter((p,i)=>Math.abs(clipped[i].y-cutoff)<1e-7);if(edge.length===2)sectionLines.push(edge);}
    const u=poly[1],v=poly[0],w=poly[2];
    const brightness=cap(.52+((u.x-v.x)*(w.y-v.y)-(u.y-v.y)*(w.x-v.x))/(radius*radius*span*span)*12,.23,.88);
-   projected.push({poly,depth:poly.reduce((a,p)=>a+p.z,0)/poly.length,brightness,flag,temperatureColor:field&&field.values.length>face.id*3+2?new Color().setHSL((1-(field.values[face.id*3]+field.values[face.id*3+1]+field.values[face.id*3+2]-3*field.min)/(3*Math.max(field.max-field.min,1e-12)))*.67,1,.5).getStyle():undefined});
+   projected.push({poly,depth:poly.reduce((a,p)=>a+p.z,0)/poly.length,brightness,flag,temperatureColor:field&&field.values.length>face.id*3+2?fieldRamp((field.values[face.id*3]+field.values[face.id*3+1]+field.values[face.id*3+2])/3,field.min,field.max):undefined});
   }
   projected.sort((a,b)=>a.depth-b.depth);
   for(const face of projected){
