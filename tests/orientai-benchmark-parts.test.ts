@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {ORIENTAI_BENCHMARKS,createOrientaiBenchmarkStl} from "../lib/orientai-benchmark-parts";
+import {ORIENTAI_BENCHMARKS,createOrientaiBenchmarkStl,AEROSPACE_BENCHMARKS,createAerospaceBenchmarkStl} from "../lib/orientai-benchmark-parts";
 import {auditSTL} from "../lib/stl-mesh-audit";
 import {slicePhysicalStl} from "../lib/lpbf-physical-slicer";
 import {analyzeOrientations} from "../lib/orientation-engine";
@@ -97,4 +97,16 @@ test("Physical-slice outputs remain geometry-only and cannot bypass confirmed un
   const sliced=await slicePhysicalStl(bytes,options);
   assert.ok(sliced.diagnostics.some(d=>/Not exact polygon/i.test(d)));
   assert.ok(!JSON.stringify(sliced).includes("predictedPrintSuccess"));
+});
+
+test("Additional aerospace fixtures are deterministic single-solid closed meshes with correct nominal volumes",()=>{
+ for(const part of AEROSPACE_BENCHMARKS){
+  const bytes=createAerospaceBenchmarkStl(part.id),audit=auditSTL(bytes,1);
+  assert.equal(digest(bytes),digest(createAerospaceBenchmarkStl(part.id)),part.id);
+  assert.equal(audit.openEdges,0,part.id);
+  assert.equal(audit.nonManifoldEdges,0,part.id);
+  assert.equal(audit.disconnectedShells,1,part.id);
+  assert.ok(!audit.findings.some(f=>f.level==="blocker"),part.id+": "+JSON.stringify(audit.findings));
+  assert.ok(Math.abs(audit.solidVolumeMm3!-part.nominalVolumeMm3)/part.nominalVolumeMm3<1e-5,part.id);
+ }
 });
