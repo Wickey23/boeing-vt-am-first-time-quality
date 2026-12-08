@@ -1,5 +1,5 @@
 import {test,expect,type Page} from "@playwright/test";
-async function openBuildPanel(page:Page,name:string){const b=page.getByRole("button",{name,exact:true});if(await b.getAttribute("aria-pressed")!=="true")await b.click();}
+async function openBuildPanel(page:Page,name:string){const b=page.getByRole("navigation",{name:"Build Simulation sections"}).getByRole("button",{name,exact:true});await b.click();await expect(b).toHaveAttribute("aria-pressed","true");await expect(b).toHaveAttribute("data-selected-study","true");}
 import {readFile} from "node:fs/promises";
 for(const name of ["Bridge structure","L-bracket"]){
  test("Core v1: "+name+" import, orientation, risk and exports",async({page})=>{
@@ -367,4 +367,25 @@ test("Desktop workbench fits viewport and keeps navigation accessible; expanded 
  await page.setViewportSize({width:390,height:844});
  await expect(page.getByRole("button",{name:"View 3D model",exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
+
+test("Build shortcuts remain available and jump to the requested study without closing existing results",async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto("/");
+ await page.getByRole("button",{name:/Calibration cube/}).click();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
+ const nav=page.getByRole("navigation",{name:"Build Simulation sections"});
+ await expect(nav).toBeInViewport();
+ await expect(page.getByRole("button",{name:"Run basic studies"})).toBeInViewport();
+ await openBuildPanel(page,"Thermal history");
+ await expect(nav).toBeInViewport();
+ await expect(page.locator("#oc-study-history")).toBeVisible();
+ await expect(page.getByText("Current model settings",{exact:true})).toBeVisible();
+ await openBuildPanel(page,"Layer inspection");
+ await expect(nav.getByRole("button",{name:"Thermal history",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByRole("button",{name:"Calculate sampled layers",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Continue",exact:true})).toBeInViewport();
 });
