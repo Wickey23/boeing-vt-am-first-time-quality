@@ -10,6 +10,11 @@ for(const name of ["Bridge structure","L-bracket"]){
   await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
   const select=page.getByLabel("Orientation candidate");
   await expect(select).toBeVisible({timeout:45000});
+  await expect(page.getByRole("button",{name:"Select orientation rank 1",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Select orientation rank 1",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Select orientation rank 1",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByText("Sampled orientations",{exact:true})).toBeVisible();
+
   await page.getByRole("button",{name:"Original pose",exact:true}).click();
   await expect(select).toHaveValue("O01");
   await expect(page.getByText("Original vs selected orientation", {exact:true})).toBeVisible();
@@ -26,6 +31,10 @@ for(const name of ["Bridge structure","L-bracket"]){
    await expect(page.getByText(/source triangles highlighted/)).toBeVisible();
    await page.getByRole("button",{name:"Export evidence",exact:true}).click();
   }
+  await expect(page.getByText("Engineering report preview",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Show 3D model",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Show report preview",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Show report preview",exact:true}).click();
   const jsonPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
   const json=await jsonPromise;
@@ -129,6 +138,11 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await openBuildPanel(page,"Process setup");
  await page.getByRole("button",{name:"Calculate LPBF energy indicators"}).click();
  await expect(page.getByText("62.50 J/mm³",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Collapse Process setup",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Calculate LPBF energy indicators"})).not.toBeVisible();
+ await page.getByRole("button",{name:"Expand Process setup",exact:true}).click();
+ await expect(page.getByText("62.50 J/mm³",{exact:true})).toBeVisible();
+
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
  await openBuildPanel(page,"Layer inspection");
  await page.getByLabel("XY sampling pitch (mm)",{exact:true}).fill("1");
