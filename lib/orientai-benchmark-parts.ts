@@ -92,7 +92,7 @@ function trianglesFor(part:BenchmarkPart):Triangle[]{
 }
 /** Synthetic curved skin with integral longitudinal ribs, not a qualified fuselage design. */
 export const FUSELAGE_PANEL={id:"fuselage-skin-panel",name:"Fuselage-inspired stiffened skin",filename:"synthetic-fuselage-skin-panel.stl",radiusMm:60,arcDeg:60,axialLengthMm:36,skinThicknessMm:2.5,ribHeightMm:4,ribCount:3,notice:"Synthetic thin-wall load-bearing design concept; no actual aircraft geometry, loads, fatigue or structural qualification."} as const;
-function fuselageProfile():ProfilePoint[]{
+export function fuselageProfile():ProfilePoint[]{
  const outer:ProfilePoint[]=[],inner:ProfilePoint[]=[];
  const point=(r:number,angle:number):ProfilePoint=>[r*Math.sin(angle*Math.PI/180),r*Math.cos(angle*Math.PI/180)];
  for(let angle=-30;angle<=30;angle++){
