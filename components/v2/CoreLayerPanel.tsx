@@ -1,4 +1,5 @@
 "use client";
+import CoreStudyViews from "./CoreStudyViews";
 import {useEffect,useRef,useState} from "react";
 import type {Candidate} from "@/lib/orientation-engine";
 import {CORE_LAYER_NOTICE,type CoreLayerEvidence} from "@/lib/core-lpbf-study";
@@ -28,11 +29,11 @@ export default function CoreLayerPanel({file,sha,identity,candidate,unitScale,co
  const s=evidence?.slices,layer=s?.layers[Math.min(index,s.layers.length-1)],islands=evidence?.islands.islands.filter(i=>i.layer===layer?.layer)??[];
  const flagged=new Set(islands.flatMap(i=>i.cells.map(c=>c.x+","+c.y)));
  return <div className="ocThermal"><h3>Layer geometry and candidate islands</h3><p>{CORE_LAYER_NOTICE}</p>
- <div className="ocThermalInputs"><label>XY sampling pitch (mm)<input type="number" min=".04" max="5" step=".1" value={Number.isFinite(pitch)?pitch:""} onChange={e=>{edit();setPitch(e.target.value===""?NaN:Number(e.target.value));}}/></label><label>Sample slice thickness (mm)<input type="number" min=".01" max="1" step=".01" value={Number.isFinite(thickness)?thickness:""} onChange={e=>{edit();setThickness(e.target.value===""?NaN:Number(e.target.value));}}/></label></div>
+ <CoreStudyViews hasResult={!!(s&&layer)} setup={<><div className="ocThermalInputs"><label>XY sampling pitch (mm)<input type="number" min=".04" max="5" step=".1" value={Number.isFinite(pitch)?pitch:""} onChange={e=>{edit();setPitch(e.target.value===""?NaN:Number(e.target.value));}}/></label><label>Sample slice thickness (mm)<input type="number" min=".01" max="1" step=".01" value={Number.isFinite(thickness)?thickness:""} onChange={e=>{edit();setThickness(e.target.value===""?NaN:Number(e.target.value));}}/></label></div>
  <p>Configured LPBF layer thickness: {configuredLayerMm} mm. {thickness!==configuredLayerMm?"Coarse study slices differ from configured process layers.":"Sampling thickness matches configured process layer thickness; raster remains approximate."} Browser limit: 600 slices and 180,000 grid cells.</p>
  {!candidate.feasible&&<p className="ocWarning">Select a geometrically feasible orientation first.</p>}
  <button className="ocPrimary" disabled={!valid||busy||!candidate.feasible} onClick={()=>void calculate()}>{busy?"Sampling layers…":"Calculate sampled layers"}</button>{busy&&<button onClick={stop}>Cancel layer calculation</button>}{error&&<p role="alert" className="ocWarning">{error}</p>}
- {s&&layer&&<><div className="ocStats"><div><small>Sample slices</small><strong>{s.grid.physicalLayers}</strong></div><div><small>Candidate islands (reported)</small><strong>{evidence?.islands.candidateCount}</strong></div><div><small>Volume difference</small><strong>{(s.geometry.relativeVolumeDifference*100).toFixed(2)}%</strong></div></div>
+ </>} results={<>{s&&layer&&<><div className="ocStats"><div><small>Sample slices</small><strong>{s.grid.physicalLayers}</strong></div><div><small>Candidate islands (reported)</small><strong>{evidence?.islands.candidateCount}</strong></div><div><small>Volume difference</small><strong>{(s.geometry.relativeVolumeDifference*100).toFixed(2)}%</strong></div></div>
  <label className="ocThermalConfirm"><input type="checkbox" checked={cutEnabled} onChange={e=>onCutEnabled(e.target.checked)}/> Cut 3D model at selected sample plane</label><p>Orange contour in 3D = STL-plane intersection; the 2D raster estimates occupancy. The cut is a geometric inspection, not deposited material or a time step.</p><label>Inspect sample slice {layer.layer+1} of {s.layers.length}<input aria-label="Sample slice index" type="range" min={0} max={s.layers.length-1} step={1} value={layer.layer} onChange={e=>onIndex(Number(e.target.value))}/></label>
  <svg className="ocLayerRaster" viewBox={`0 0 ${s.grid.columns} ${s.grid.rows}`} role="img" aria-label="Sampled STL cross section with candidate islands">
  <rect width={s.grid.columns} height={s.grid.rows} fill="#e9eff5"/>{layer.cells.map(c=><rect key={c.x+","+c.y} x={c.x} y={s.grid.rows-1-c.y} width={1} height={1} fill={flagged.has(c.x+","+c.y)?"#e88a35":"#246a9d"} fillOpacity={Math.max(.25,c.coverage)}/>)}</svg>
@@ -40,5 +41,5 @@ export default function CoreLayerPanel({file,sha,identity,candidate,unitScale,co
  <div className="ocCompareButtons"><button disabled={layer.layer===0} onClick={()=>onIndex(Math.max(0,index-1))}>Previous slice</button><button disabled={layer.layer===s.layers.length-1} onClick={()=>onIndex(Math.min(s.layers.length-1,index+1))}>Next slice</button>{!!evidence?.islands.islands.length&&<button onClick={()=>onIndex(evidence.islands.islands[0].layer)}>First candidate island</button>}</div>
  <details><summary>Sampling diagnostics</summary>{[...s.diagnostics,...(evidence?.islands.notes??[])].map((d,i)=><p key={i}>{d}</p>)}</details>
  </>}
- </div>;
+ </>}/></div>;
 }
