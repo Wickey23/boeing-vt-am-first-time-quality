@@ -85,6 +85,7 @@ test("Core temperature: selected cube gets actual calculated heatmap and source-
  expect(data.thermalStudy.field.values.length).toBe(36);
  expect(data.thermalStudy.provenance).toBe("HYPOTHETICAL_BOUNDARY_CONDITIONS");
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
+ await page.getByRole("button",{name:"Settings",exact:true}).click();
  await page.getByLabel("Thermal scenario").selectOption("zero");
  await expect(page.getByRole("button",{name:"Calculate temperature field"})).toBeDisabled();
  await page.getByRole("button",{name:"Export evidence",exact:true}).click();
@@ -138,9 +139,10 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await openBuildPanel(page,"Process setup");
  await page.getByRole("button",{name:"Calculate LPBF energy indicators"}).click();
  await expect(page.getByText("62.50 J/mm³",{exact:true})).toBeVisible();
- await page.getByRole("button",{name:"Collapse Process setup",exact:true}).click();
  await expect(page.getByRole("button",{name:"Calculate LPBF energy indicators"})).not.toBeVisible();
- await page.getByRole("button",{name:"Expand Process setup",exact:true}).click();
+ await page.getByRole("button",{name:"Settings",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Calculate LPBF energy indicators"})).toBeVisible();
+ await page.getByRole("button",{name:/^Results/}).click();
  await expect(page.getByText("62.50 J/mm³",{exact:true})).toBeVisible();
 
  await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
@@ -369,7 +371,7 @@ test("Desktop workbench fits viewport and keeps navigation accessible; expanded 
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
 });
 
-test("Build shortcuts remain available and jump to the requested study without closing existing results",async({page})=>{
+test("Focused build shortcuts switch studies without losing draft inputs",async({page})=>{
  await page.setViewportSize({width:1440,height:900});await page.goto("/");
  await page.getByRole("button",{name:/Calibration cube/}).click();
  await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();await page.getByRole("button",{name:"Continue",exact:true}).click();
@@ -384,8 +386,13 @@ test("Build shortcuts remain available and jump to the requested study without c
  await expect(nav).toBeInViewport();
  await expect(page.locator("#oc-study-history")).toBeVisible();
  await expect(page.getByText("Current model settings",{exact:true})).toBeVisible();
+ await page.getByLabel("Laser power (W)",{exact:true}).fill("123");
  await openBuildPanel(page,"Layer inspection");
- await expect(nav.getByRole("button",{name:"Thermal history",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(nav.getByRole("button",{name:"Thermal history",exact:true})).toHaveAttribute("aria-pressed","false");
+ await expect(page.locator("#oc-study-history")).not.toBeVisible();
+ await openBuildPanel(page,"Thermal history");
+ await expect(page.getByLabel("Laser power (W)",{exact:true})).toHaveValue("123");
+ await openBuildPanel(page,"Layer inspection");
  await expect(page.getByRole("button",{name:"Calculate sampled layers",exact:true})).toBeVisible();
  await expect(page.getByRole("button",{name:"Continue",exact:true})).toBeInViewport();
 });
