@@ -179,6 +179,14 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  expect(data.layerStudy.slices.layers[16].areaMm2).toBe(600);
  expect(data.layerStudy.configuredLayerMm).toBe(.04);
  expect(data.layerStudy.slices.grid.layerThicknessMm).toBe(1);
+ await page.getByRole("button",{name:"Print preview",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Full component",exact:true})).toHaveAttribute("aria-pressed","true");
+ await page.getByRole("button",{name:"Sampled build sections",exact:true}).click();
+ await expect(cut).toHaveAttribute("data-cut-height-mm","0.5");
+ await page.getByRole("button",{name:"Play build",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"3D layer position"})).not.toHaveValue("0",{timeout:5000});
+ await page.getByRole("button",{name:"Pause playback",exact:true}).click();
+
 });
 test("Core aerospace: fuselage skin is a real synthetic STL with provenance",async({page})=>{
  await page.goto("/");
@@ -325,6 +333,13 @@ test("Guided demo visits every top-level stage in order and returns to the immed
  }
  await expect(tab("Export evidence")).toHaveAttribute("aria-current","step");
  await expect(page.getByText("Optional study coverage",{exact:true})).toBeVisible();
+ await next.click();
+ await expect(tab("Print preview")).toHaveAttribute("aria-current","step");
+ await expect(page.getByRole("button",{name:"Full component",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByRole("button",{name:"Sampled build sections",exact:true})).toBeDisabled();
+ await expect(page.getByRole("button",{name:"Calculate sampled layers first",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Back",exact:true}).click();
+ await expect(tab("Export evidence")).toHaveAttribute("aria-current","step");
  await page.getByRole("button",{name:"Back",exact:true}).click();
  await expect(tab("Service loads")).toHaveAttribute("aria-current","step");
  await page.getByRole("button",{name:"Back",exact:true}).click();
