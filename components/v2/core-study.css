@@ -69,3 +69,5 @@
 .ocPanelBody .ocThermal,.ocPanelBody .oaAutoPreflight{grid-auto-rows:max-content}
 @media(min-width:1051px) and (min-height:640px) and (pointer:fine){.ocPanelBody{flex:1 1 0;overflow-y:auto;overflow-x:hidden;scroll-padding-block:12px}.ocPanelBottom{position:relative;z-index:1}}
 .ocCanvas .ocFallbackFit{position:absolute;top:10px;right:10px;min-height:28px;font-size:11px;padding:5px 9px}
+
+.ocPlayback{display:flex;flex:none;align-items:center;flex-wrap:wrap;gap:6px 9px;padding:7px 10px;border-top:1px solid #d9e4ee;background:#f7fafd;color:#345673}.ocPlayback button,.ocPlayback select{min-height:29px!important;padding:4px 8px!important;font-size:11px!important}.ocPlayback button:first-child{background:#e1effe;color:#0757a5;border-color:#9bbfe1}.ocPlayback label{display:flex;align-items:center;gap:5px;font-size:11px}.ocPlayback small{font-size:10px;color:#62768a;flex:1 1 160px}.ocPlayback button:focus-visible{outline:2px solid #0b70ca;outline-offset:2px}
