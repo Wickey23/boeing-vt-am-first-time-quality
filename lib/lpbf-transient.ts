@@ -31,7 +31,7 @@ export const LPBF_DEMO_INPUTS:LpbfInputs={
 };
 export type LpbfFrame={
  fraction:number;zMm:number;timeSeconds:number;minC:number;maxC:number;meanC:number;
- aboveSolidus:boolean;field:{values:number[];min:number;max:number;units:"degC"};
+ aboveSolidus:boolean;cellSnapshot?:{activeIndices:number[];temperatureC:number[]};field:{values:number[];min:number;max:number;units:"degC"};
 };
 export type LpbfProbePoint={xMm:number;yMm:number;zMm:number};
 export type LpbfProbeSample={timeSeconds:number;temperatureC:number;virtualSlab:number;laserPowerW:number;laserActive:boolean;};
@@ -47,7 +47,7 @@ export type LpbfProbeHistory={
 export type LpbfResult={
  layerMapping?:NominalLayerMap;
  probe?:LpbfProbeHistory;
- engine:string;inputs:LpbfInputs;scanPlan?:{sourceName:string;sha256:string;segmentCount:number;version:string};numerics?:{stepScale:number;maxDtSeconds:number};mesh:{cells:number;cellSizeMm:number;virtualSlabs:number;nominalLayers:number;voxelVolumeMm3:number};
+ engine:string;inputs:LpbfInputs;occupiedCells?:[number,number,number][];scanPlan?:{sourceName:string;sha256:string;segmentCount:number;version:string};numerics?:{stepScale:number;maxDtSeconds:number};mesh:{cells:number;cellSizeMm:number;virtualSlabs:number;nominalLayers:number;voxelVolumeMm3:number};
  frames:LpbfFrame[];summary:{
   elapsedSeconds:number;absorbedEnergyJ:number;storedEnergyJ:number;
   plateEnergyJ:number;convectiveEnergyJ:number;relativeEnergyImbalance:number;
@@ -193,7 +193,7 @@ export function simulateLpbfTransient(
   // Inactive vertices retain the initial temperature; the UI clips away future slabs.
   const fullValues=projectVoxelValues(mesh,Array.from(t));
   frames.push({fraction:Math.min(1,(currentZ-box.min.z)/size.z),zMm:currentZ-box.min.z,timeSeconds:elapsed,
-   minC:min,maxC:max,meanC:sum/number,aboveSolidus:peakThisSlab>=input.solidusC||max>=input.solidusC,
+   cellSnapshot:{activeIndices:cells.flatMap((_,i)=>active[i]?[i]:[]),temperatureC:Array.from(t).filter((_,i)=>active[i])},minC:min,maxC:max,meanC:sum/number,aboveSolidus:peakThisSlab>=input.solidusC||max>=input.solidusC,
    field:{values:fullValues,min,max,units:"degC"}});
   onProgress?.(li+1,layers.length);
  }
@@ -202,7 +202,7 @@ export function simulateLpbfTransient(
  // and indicates preheating of the model by the plate.
  const imbalance=Math.abs(absorbed-plateLoss-convLoss-stored)/Math.max(absorbed+Math.abs(plateLoss),1e-9);
  if(imbalance>1e-4)throw Error("Thermal energy accounting failed; calculation withheld.");
- return {engine:LPBF_MODEL_VERSION,inputs:{...input},
+ return {engine:LPBF_MODEL_VERSION,inputs:{...input},occupiedCells:cells,
   mesh:{cells:cells.length,cellSizeMm:h,virtualSlabs:layers.length,nominalLayers,voxelVolumeMm3:representedVolume},
   frames,summary:{elapsedSeconds:elapsed,absorbedEnergyJ:absorbed,storedEnergyJ:stored,
    plateEnergyJ:plateLoss,convectiveEnergyJ:convLoss,relativeEnergyImbalance:imbalance,
