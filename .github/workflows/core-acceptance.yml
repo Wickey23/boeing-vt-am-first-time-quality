@@ -41,7 +41,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Core numerical regressions
-        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts tests/core-synthetic-scenarios.test.ts tests/core-thermal-study.test.ts tests/lpbf-transient.test.ts tests/core-lpbf-history.test.ts tests/core-lpbf-study.test.ts tests/build-section.test.ts tests/core-failure-screen.test.ts tests/core-aerospace-study.test.ts tests/lpbf-process-quality.test.ts tests/lpbf-layer-island-review.test.ts tests/lpbf-physical-slicer.test.ts
+        run: node --import tsx --test tests/mesh-audit.test.ts tests/orientai-benchmark-parts.test.ts tests/lpbf-risk-preflight.test.ts tests/stl-unit-review.test.ts tests/report-evidence.test.ts tests/core-synthetic-scenarios.test.ts tests/core-thermal-study.test.ts tests/lpbf-transient.test.ts tests/core-lpbf-history.test.ts tests/core-workflow.test.ts tests/core-lpbf-study.test.ts tests/build-section.test.ts tests/core-failure-screen.test.ts tests/core-aerospace-study.test.ts tests/lpbf-process-quality.test.ts tests/lpbf-layer-island-review.test.ts tests/lpbf-physical-slicer.test.ts
       - name: Generate reproducible synthetic dataset
         if: ${{ !cancelled() }}
         run: node --import tsx scripts/generate-core-synthetic-data.ts
