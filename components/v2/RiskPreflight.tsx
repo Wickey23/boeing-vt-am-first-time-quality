@@ -113,6 +113,7 @@ export default function RiskPreflight({file,partHash,unitScale,confirmed,rotatio
     <div><strong>{alerts.length}</strong><small>Needs engineering review</small></div>
     <div><strong>{unknowns.length}</strong><small>Still unassessed</small></div>
    </div>
+   {(blockers.length>0||alerts.length>0)&&<div className={"ocRiskOutcome "+(blockers.length?"blocked":"review")}><ShieldAlert size={23}/><div><strong>{blockers.length?"Blocked by geometric screening":"Engineering review required"}</strong><p>{blockers.length} geometric blockers · {alerts.length} review items. Examine each finding and its supporting evidence before making manufacturing decisions.</p></div></div>}
    {blockers.length===0&&alerts.length===0&&<p className="oaSubtle"><CheckCircle2 size={14} style={{verticalAlign:"middle"}}/> No issues triggered these limited geometric screening rules. Printability and part quality remain unverified.</p>}
    {[...blockers,...alerts].map(f=><article className="oaPreflightIssue" key={f.code}>
     <div className="oaPreflightIssueHead"><AlertTriangle size={16} className={f.severity==="blocker"?"oaStepWarn":undefined}/>
