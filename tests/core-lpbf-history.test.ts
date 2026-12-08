@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {calculateCoreHistory,coreHistoryDefaults,useProcessInputs} from "../lib/core-lpbf-history";
+import {calculateCoreHistory,coreHistoryDefaults,useProcessInputs,selectCoreHistoryResolution} from "../lib/core-lpbf-history";
 import {calculateCoreProcess,defaultCoreProcess} from "../lib/core-lpbf-study";
 import {createOrientaiBenchmarkStl} from "../lib/orientai-benchmark-parts";
 const zero={x:0,y:0,z:0};
@@ -31,4 +31,13 @@ test("Process inputs copy without claiming retained-energy coupling is measured"
  const p=calculateCoreProcess(defaultCoreProcess(.04)),d=coreHistoryDefaults(.04),v=useProcessInputs(d,p);
  assert.equal(v.laserPowerW,p.input.powerW);assert.equal(v.densityKgM3,p.input.density);
  assert.equal(v.absorbedFraction,d.absorbedFraction);
+});
+
+test("Core thermal mesh screen refines a thin plate before integration and retains the volume gate",()=>{
+ const bytes=cube(),view=new DataView(bytes);
+ for(let i=0;i<view.getUint32(80,true);i++)for(let j=0;j<3;j++){const off=84+50*i+12+j*12+8;view.setFloat32(off,view.getFloat32(off,true)*.15,true);}
+ const selected=selectCoreHistoryResolution(bytes,1,zero,base);
+ assert.ok(selected.resolution>8&&selected.resolution<=16);
+ assert.ok(selected.volumeDeviation<=.15);
+ assert.throws(()=>selectCoreHistoryResolution(bytes,1,zero,base,8),/15%/);
 });
