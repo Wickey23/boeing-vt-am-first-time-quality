@@ -57,3 +57,15 @@
 .ocApp.ocFocusViewer .ocViewer{position:fixed;inset:12px;z-index:1000;max-height:none;display:flex;flex-direction:column;box-shadow:0 0 0 100vmax #122b4566}.ocApp.ocFocusViewer .ocCanvas{flex:1 1 0;height:auto;min-height:0}.ocApp.ocFocusViewer .ocViewerHead,.ocApp.ocFocusViewer .ocViewerFoot,.ocApp.ocFocusViewer .ocViewportLayers,.ocApp.ocFocusViewer .ocBuildOverlays,.ocApp.ocFocusViewer .ocViewerDemo,.ocApp.ocFocusViewer .ocReportTools{flex:none}.ocApp.ocFocusViewer .ocReportArea{flex:1;min-height:0;overflow:auto}
 @media(max-width:1050px),(pointer:coarse) and (max-width:1250px){.ocPanelHeading{scroll-margin-top:8px;padding-right:0}.ocPanelHeading .ocJumpViewer{display:inline-flex!important;font-size:11px;min-height:30px;padding:5px 8px;position:absolute;right:0;top:0}.ocPanelHeading h2{padding-top:4px}.ocPanelBody{gap:12px}.ocPanelBottom{position:sticky;bottom:0;z-index:8;padding-top:8px;border-top:1px solid #d9e3ec;margin-top:3px}.ocPanel .ocActions{position:static;border:0;padding-top:3px}.ocCanvas{height:clamp(300px,52dvh,600px)}.ocCanvas [data-core-viewer=true] .cadGraphicsLegend{max-height:80px}.ocApp.ocFocusViewer .ocViewer{inset:6px}.ocViewerHead{padding:10px}.ocApp .ocFocusButton{width:32px}.ocWorkflowTrack{display:none}}
 .ocPanelBody :is(input,select,summary,button):focus-visible,.ocViewTools button:focus-visible{outline:2px solid #0874cf;outline-offset:2px}.ocPanelBody input[type=number]{min-height:35px}.ocPanelBody [role=alert]{overflow-wrap:anywhere}.ocPanelBody .ocThermalConfirm{padding:8px;border:1px solid #dbe6f0;border-radius:6px;background:#f8fbfd}.ocPanelBody .ocThermalConfirm input{flex:none}.ocPanelBody .ocStudyBody{scroll-margin-top:12px}
+
+/* Scroll a single natural-height content column. Never compress study cards into
+   fractional grid tracks: overflow-hidden cards otherwise obscure their controls. */
+.ocPanelBody{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;min-height:0;gap:13px}
+.ocPanelBody>*{flex:0 0 auto;min-width:0;max-width:100%}
+.ocPanelBody .ocStudyCard{overflow:visible;min-height:0}
+.ocStudyHeader{border-radius:8px 8px 0 0!important}.ocStudyHeader[aria-expanded=false]{border-radius:8px!important}
+.ocPanelBody .ocStudyBody{border-radius:0 0 8px 8px;min-width:0;overflow-wrap:anywhere}
+.ocPanelBody .ocStudyBody>*{min-width:0}
+.ocPanelBody .ocThermal,.ocPanelBody .oaAutoPreflight{grid-auto-rows:max-content}
+@media(min-width:1051px) and (min-height:640px) and (pointer:fine){.ocPanelBody{flex:1 1 0;overflow-y:auto;overflow-x:hidden;scroll-padding-block:12px}.ocPanelBottom{position:relative;z-index:1}}
+.ocCanvas .ocFallbackFit{position:absolute;top:10px;right:10px;min-height:28px;font-size:11px;padding:5px 9px}
