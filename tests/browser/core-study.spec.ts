@@ -170,6 +170,12 @@ test("Core aerospace: fuselage skin is a real synthetic STL with provenance",asy
  await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
  await page.getByRole("button",{name:"Original pose",exact:true}).click();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Service loads",exact:true}).click();
+ await expect(page.getByText(/Conforming fuselage mesh/)).toBeVisible();
+ await page.getByLabel("Axial mesh divisions (6–12)",{exact:true}).fill("6");
+ await page.getByRole("checkbox",{name:/I have reviewed these hypothetical service loads/}).check();
+ await page.getByRole("button",{name:"Calculate service-load field"}).click();
+ await expect(page.getByRole("button",{name:"Show stress field",exact:true})).toBeVisible({timeout:60000});
  await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
@@ -179,6 +185,9 @@ test("Core aerospace: fuselage skin is a real synthetic STL with provenance",asy
  expect(data.inspection.audit.openEdges).toBe(0);
  expect(data.inspection.audit.nonManifoldEdges).toBe(0);
  expect(data.localizedRisk.sourceSha256).toBe(data.source.fileHashSha256);
+ expect(data.structuralStudy.meshMethod).toBe("CONFORMING_SYNTHETIC_SKIN");
+ expect(data.structuralStudy.volumeDeviation).toBeLessThan(1e-5);
+ expect(data.structuralStudy.field.solver.relativeForceImbalance).toBeLessThan(1e-4);
 });
 
 test("Core: layer and thermal studies recover when browser Worker construction is unavailable",async({page})=>{
