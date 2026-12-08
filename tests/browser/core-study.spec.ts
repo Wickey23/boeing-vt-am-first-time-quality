@@ -326,3 +326,24 @@ test("Guided demo visits every top-level stage in order and returns to the immed
  await page.getByRole("button",{name:"Back",exact:true}).click();
  await expect(tab("Build Simulation")).toHaveAttribute("aria-current","step");
 });
+
+test("Desktop workbench fits viewport and keeps navigation accessible; expanded view exits with Escape",async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto("/");
+ await page.getByRole("button",{name:/Fuselage-inspired stiffened skin/}).click();
+ await expect(page.getByRole("button",{name:"Confirm dimensions",exact:true})).toBeVisible();
+ const viewer=page.getByRole("region",{name:"Engineering model viewport"}),next=page.getByRole("button",{name:"Continue",exact:true});
+ await expect(viewer).toBeVisible();await expect(next).toBeInViewport();
+ const b=await viewer.boundingBox();expect(b!.y+b!.height).toBeLessThanOrEqual(901);
+ const panel=page.locator(".ocPanelBody");
+ await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(next).toBeInViewport();
+ await page.getByRole("button",{name:"Expand viewport",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Exit expanded viewport",exact:true})).toBeVisible();
+ const expanded=await viewer.boundingBox();expect(expanded!.width).toBeGreaterThan(1300);
+ await page.keyboard.press("Escape");await expect(page.getByRole("button",{name:"Expand viewport",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();await next.click();
+ await expect(page.locator(".ocPanelBody")).toHaveJSProperty("scrollTop",0);
+ await expect(next).toBeInViewport();
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.getByRole("button",{name:"View 3D model",exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
