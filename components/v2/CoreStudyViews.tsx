@@ -1,10 +1,10 @@
 "use client";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 /** Keep input state and result controls mounted; show only the active page. */
-export default function CoreStudyViews({hasResult,setup,results}:{hasResult:boolean;setup:ReactNode;results:ReactNode}){
+export default function CoreStudyViews({hasResult,resultKey,setup,results}:{hasResult:boolean;resultKey?:unknown;setup:ReactNode;results:ReactNode}){
  const [view,setView]=useState<"settings"|"results">(hasResult?"results":"settings");
  const root=useRef<HTMLDivElement>(null);
- useEffect(()=>{setView(hasResult?"results":"settings");},[hasResult]);
+ useEffect(()=>{setView(hasResult?"results":"settings");if(root.current?.getClientRects().length){const p=root.current.closest(".ocPanelBody");if(p&&getComputedStyle(p).overflowY==="auto")p.scrollTop=0;}},[hasResult,resultKey]);
  const current=hasResult?view:"settings";
  function choose(v:"settings"|"results"){setView(v);const p=root.current?.closest(".ocPanelBody");if(p&&getComputedStyle(p).overflowY==="auto")p.scrollTop=0;}
  return <div ref={root} className="ocStudyViews">
