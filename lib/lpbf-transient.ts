@@ -107,12 +107,13 @@ export function transientHeatStep(args:{
  * certified machine presets. */
 export function simulateLpbfTransient(
  buffer:ArrayBuffer,unitScale:number,input:LpbfInputs,
- onProgress?:(done:number,total:number)=>void
+ onProgress?:(done:number,total:number)=>void,
+ rotation={x:0,y:0,z:0}
 ):LpbfResult{
  validateLpbfInputs(input);
  if(!Number.isFinite(unitScale)||unitScale<.001||unitScale>1000)throw Error("Invalid STL unit scale.");
  if(buffer.byteLength>2*1024*1024)throw Error("Transient research worker limited to 2 MB STL meshes; simplify the research mesh first.");
- const mesh=voxelizePart(buffer,{x:0,y:0,z:0},unitScale,input.resolution);
+ const mesh=voxelizePart(buffer,rotation,unitScale,input.resolution);
  const {cells,h,box}=mesh;
  if(mesh.vertices.length/3>6000)throw Error("Transient research worker limited to 6,000 STL triangles. Use a simplified, verified manifold mesh.");
  if(cells.length>5000)throw Error("Voxel mesh too large for the bounded browser solver.");
@@ -189,7 +190,8 @@ export function simulateLpbfTransient(
   maxSeen=Math.max(maxSeen,max,peakThisSlab);
   // Each thermal slab is a *new geometry layer*, not an individual melt-pool
   // time step; every snapshot is a completed coarse virtual slab.
-  const fullValues=projectVoxelValues(mesh,Array.from(t));
+  const activeMesh={...mesh,cells:cells.filter((_,i)=>active[i])};
+  const fullValues=projectVoxelValues(activeMesh,Array.from(t).filter((_,i)=>active[i]));
   frames.push({fraction:Math.min(1,(currentZ-box.min.z)/size.z),zMm:currentZ-box.min.z,timeSeconds:elapsed,
    minC:min,maxC:max,meanC:sum/number,aboveSolidus:peakThisSlab>=input.solidusC||max>=input.solidusC,
    field:{values:fullValues,min,max,units:"degC"}});
