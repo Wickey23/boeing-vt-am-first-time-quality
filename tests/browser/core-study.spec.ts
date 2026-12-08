@@ -18,13 +18,13 @@ for(const name of ["Bridge structure","L-bracket"]){
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   const preflight=page.getByRole("region",{name:"Automatic LPBF failure-risk preflight"});
   await expect(preflight.getByRole("button",{name:/Export source-hashed evidence JSON/})).toBeVisible({timeout:45000});
-  await page.getByRole("button",{name:"Continue",exact:true}).click();
+  await page.getByRole("button",{name:"Export evidence",exact:true}).click();
   if(name==="Bridge structure"){
-   await page.getByRole("button",{name:"Back",exact:true}).click();
+   await page.getByRole("button",{name:"Risk review",exact:true}).click();
    await expect(preflight).toContainText("Elevated down-facing surfaces require support/process review");
    await preflight.getByRole("button",{name:/Highlight .*relevant STL triangles in 3D/}).click();
    await expect(page.getByText(/source triangles highlighted/)).toBeVisible();
-   await page.getByRole("button",{name:"Continue",exact:true}).click();
+   await page.getByRole("button",{name:"Export evidence",exact:true}).click();
   }
   const jsonPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
@@ -66,7 +66,7 @@ test("Core temperature: selected cube gets actual calculated heatmap and source-
  await page.getByRole("button",{name:"Calculate temperature field"}).click();
  await expect(page.getByText("99.17 °C",{exact:true}).first()).toBeVisible({timeout:45000});
  await expect(page.getByText("Computed steady temperature · hypothetical inputs")).toBeVisible();
- await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const download=page.waitForEvent("download");
  await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const data=JSON.parse(await readFile((await (await download).path())!,"utf8"));
@@ -75,10 +75,10 @@ test("Core temperature: selected cube gets actual calculated heatmap and source-
  expect(data.thermalStudy.field.max).toBeCloseTo(99.1666667,4);
  expect(data.thermalStudy.field.values.length).toBe(36);
  expect(data.thermalStudy.provenance).toBe("HYPOTHETICAL_BOUNDARY_CONDITIONS");
- await page.getByRole("button",{name:"Back",exact:true}).click();
+ await page.getByRole("button",{name:"Build Simulation",exact:true}).click();
  await page.getByLabel("Thermal scenario").selectOption("zero");
  await expect(page.getByRole("button",{name:"Calculate temperature field"})).toBeDisabled();
- await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const again=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const changed=JSON.parse(await readFile((await (await again).path())!,"utf8"));
  expect(changed.thermalStudy).toBeNull();
@@ -106,7 +106,7 @@ test("Core constraints: changed machine envelope invalidates prior ranking and b
  await expect(page.getByText("400 layers",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
  await expect(page.getByText("Part exceeds configured build envelope",{exact:true})).toBeVisible();
- await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
  expect(data.configuration.x).toBe(10);
@@ -150,7 +150,7 @@ test("Core LPBF: process indicators and bridge sampled layers are included in ev
  await openBuildPanel(page,"Layer inspection");
  await expect(cut).toHaveAttribute("data-cut-height-mm","6.5");
 
- await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
  expect(data.lpbfProcess.assessment.indicators.volumeEnergyJMm3).toBe(62.5);
@@ -170,7 +170,7 @@ test("Core aerospace: fuselage skin is a real synthetic STL with provenance",asy
  await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
  await page.getByRole("button",{name:"Original pose",exact:true}).click();
  await page.getByRole("button",{name:"Continue",exact:true}).click();
- await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
  expect(data.dataProvenance).toBe("SYNTHETIC_GEOMETRY");
@@ -264,4 +264,31 @@ test("LPBF thermal history: source-bound transient timeline synchronizes model c
  expect(data.transientThermalStudy.result.mesh.virtualSlabs).toBe(8);
  expect(data.transientThermalStudy.result.summary.absorbedEnergyJ).toBe(0);
  expect(data.transientThermalStudy.result.summary.peakSolidTemperatureC).toBeCloseTo(25,6);
+});
+
+test("Guided demo visits every top-level stage in order and returns to the immediate previous tab",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:/Failure-risk demo: thin-wall cantilever/}).click();
+ const tab=(name:string)=>page.getByRole("navigation",{name:"Engineering analysis tabs"}).getByRole("button",{name,exact:true});
+ const next=page.getByRole("button",{name:"Continue",exact:true});
+ await expect(tab("Verify geometry")).toHaveAttribute("aria-current","step");
+ await expect(next).toBeDisabled();
+ await page.getByRole("button",{name:"Confirm dimensions",exact:true}).click();await next.click();
+ await expect(tab("Compare orientations")).toHaveAttribute("aria-current","step");
+ await page.getByRole("button",{name:"Run orientation screening",exact:true}).click();
+ await expect(page.getByLabel("Orientation candidate")).toBeVisible({timeout:45000});
+ await page.getByRole("button",{name:"Original pose",exact:true}).click();
+ await next.click();
+ for(const name of ["Risk review","Build Simulation","Thin-wall / structural","Service loads"]){
+  await expect(tab(name)).toHaveAttribute("aria-current","step");
+  await next.click();
+ }
+ await expect(tab("Export evidence")).toHaveAttribute("aria-current","step");
+ await expect(page.getByText("Optional study coverage",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Back",exact:true}).click();
+ await expect(tab("Service loads")).toHaveAttribute("aria-current","step");
+ await page.getByRole("button",{name:"Back",exact:true}).click();
+ await expect(tab("Thin-wall / structural")).toHaveAttribute("aria-current","step");
+ await page.getByRole("button",{name:"Back",exact:true}).click();
+ await expect(tab("Build Simulation")).toHaveAttribute("aria-current","step");
 });
