@@ -190,8 +190,8 @@ export function simulateLpbfTransient(
   maxSeen=Math.max(maxSeen,max,peakThisSlab);
   // Each thermal slab is a *new geometry layer*, not an individual melt-pool
   // time step; every snapshot is a completed coarse virtual slab.
-  const activeMesh={...mesh,cells:cells.filter((_,i)=>active[i])};
-  const fullValues=projectVoxelValues(activeMesh,Array.from(t).filter((_,i)=>active[i]));
+  // Inactive vertices retain the initial temperature; the UI clips away future slabs.
+  const fullValues=projectVoxelValues(mesh,Array.from(t));
   frames.push({fraction:Math.min(1,(currentZ-box.min.z)/size.z),zMm:currentZ-box.min.z,timeSeconds:elapsed,
    minC:min,maxC:max,meanC:sum/number,aboveSolidus:peakThisSlab>=input.solidusC||max>=input.solidusC,
    field:{values:fullValues,min,max,units:"degC"}});
@@ -211,6 +211,7 @@ export function simulateLpbfTransient(
    "Unvalidated solid-state heat diffusion prototype. No phase change, powder-bed conduction, melt-pool hydrodynamics or temperature-dependent material properties.",
    "Laser energy is spatially distributed uniformly over each occupied coarse voxel slab, not a moving beam or actual scan strategy.",
    "Peak records all active cells after heating and diffusion substeps; this is a numerical diagnostic, not a physical melt-pool temperature.",
+   "Projected vertex colors interpolate across cut triangles; inactive voxels retain the initial temperature. Cut surfaces are not solved directly.",
    "Thermal voxels aggregate many physical printed layers. Time evolution is approximate; nominal layer count and hatch spacing only determine assumed scanning/recoating duration.",
    "A temperature at or above the supplied solidus is OUTSIDE this solver's solid-state validity and must not be reported as a calibrated melt-pool prediction.",
    "Straight fixed-conductivity conduction, idealized plate contact, ambient convection and simplified closed-manifold geometry; supports, radiation and physical powder are not represented.",
