@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {CORE_FLOW,flowIndex,flowAvailable,flowNext} from "../lib/core-workflow";
-test("All eight top-level stages are reachable in declared order; grouped tabs map correctly",()=>{
+test("All nine top-level stages are reachable in declared order; grouped tabs map correctly",()=>{
  const gates=[true,true,true,true];
  for(let i=0;i<CORE_FLOW.length;i++){
  const s=CORE_FLOW[i];assert.equal(flowIndex(s.step,s.tab),i);
@@ -23,4 +23,6 @@ test("Optional build and structural analyses need not be fabricated or completed
  assert.equal(flowNext(4,gates)?.id,"aerospace");
  assert.equal(flowNext(5,gates)?.id,"service");
  assert.equal(flowNext(6,gates)?.id,"export");
+ assert.equal(flowNext(7,gates)?.id,"preview");
+ assert.equal(flowAvailable(8,[true,true,true,false]),false);
 });
