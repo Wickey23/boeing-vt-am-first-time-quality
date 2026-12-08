@@ -18,7 +18,7 @@ export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,th
  useEffect(()=>{
   const parent=canvas.current?.parentElement;
   if(!parent)return;
-  const update=()=>setSize({w:Math.max(240,parent.clientWidth),h:Math.max(230,parent.clientHeight)});
+  const update=()=>{if(parent.clientWidth>0&&parent.clientHeight>0)setSize({w:parent.clientWidth,h:parent.clientHeight});};
   update();
   const obs=new ResizeObserver(update);obs.observe(parent);return()=>obs.disconnect();
  },[]);
@@ -57,15 +57,19 @@ export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,th
   node.width=Math.ceil(size.w*ratio);node.height=Math.ceil(size.h*ratio);
   ctx.setTransform(ratio,0,0,ratio,0,0);
   const grad=ctx.createLinearGradient(0,0,size.w,size.h);
-  grad.addColorStop(0,"#17263a");grad.addColorStop(1,"#091322");
+  grad.addColorStop(0,"#eef4fa");grad.addColorStop(1,"#d7e5f1");
   ctx.fillStyle=grad;ctx.fillRect(0,0,size.w,size.h);
   if(!triangles.length)return;
   let high=.001,radius=.001;
   for(const face of triangles)for(const p of face.points){high=Math.max(high,p.y);radius=Math.max(radius,Math.hypot(p.x,p.z),p.y);}
   const cutoff=cutHeightMm===undefined?high*cap(buildFraction,0,1):cap(cutHeightMm,0,high);
-  const span=Math.min(size.w,size.h)*.38/radius*zoom;
   const cy=Math.cos(yaw),sy=Math.sin(yaw);
   const pitch=.52,sp=Math.sin(pitch),cp=Math.cos(pitch);
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for(const face of triangles)for(const p of face.points){const x=p.x*cy-p.z*sy,y=p.y*cp-(p.x*sy+p.z*cy)*sp;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+  const fraction=thumbnail?.84:.76;
+  const span=Math.min(size.w*fraction/Math.max(maxX-minX,1e-8),size.h*fraction/Math.max(maxY-minY,1e-8))*zoom;
+  const cx=(minX+maxX)/2,cy2=(minY+maxY)/2;
   const projected:{poly:P[];depth:number;brightness:number;flag:boolean;temperatureColor?:string}[]=[];
   const focused=new Set(highlightTriangles??[]);
   const sectionLines:P[][]=[];
@@ -85,7 +89,7 @@ export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,th
    if(clipped.length<3)continue;
    const poly=clipped.map(p=>{
     const rx=p.x*cy-p.z*sy,rz=p.x*sy+p.z*cy;
-    return {x:size.w/2+rx*span,y:size.h*.57-(p.y*cp-rz*sp-high*.35)*span,z:rz*cp+p.y*sp};
+    return {x:size.w/2+(rx-cx)*span,y:size.h/2-(p.y*cp-rz*sp-cy2)*span,z:rz*cp+p.y*sp};
    });
    if(cutHeightMm!==undefined&&tri.some(p=>p.y>cutoff+1e-7)&&tri.some(p=>p.y<cutoff-1e-7)){const edge=poly.filter((p,i)=>Math.abs(clipped[i].y-cutoff)<1e-7);if(edge.length===2)sectionLines.push(edge);}
    const u=poly[1],v=poly[0],w=poly[2];
@@ -99,14 +103,14 @@ export default function StudioCanvasFallback({url,buildFraction=1,cutHeightMm,th
    ctx.fillStyle=face.temperatureColor??(face.flag?"#ef8b31":focused.size?"#546c83":`rgb(${intensity-13},${intensity-3},${intensity+4})`);ctx.fill();if(field&&face.flag&&focused.size){ctx.strokeStyle="#ff35b7";ctx.lineWidth=1.5;ctx.stroke();}
   }
   ctx.strokeStyle="#ff9b36";ctx.lineWidth=1.4;for(const line of sectionLines){ctx.beginPath();ctx.moveTo(line[0].x,line[0].y);ctx.lineTo(line[1].x,line[1].y);ctx.stroke();}
- },[size,triangles,yaw,zoom,buildFraction,cutHeightMm,highlightTriangles,showOverhangs,overhangDeg,field]);
+ },[size,triangles,yaw,zoom,buildFraction,cutHeightMm,highlightTriangles,showOverhangs,overhangDeg,field,thumbnail]);
  return <div className={"psFallback"+(thumbnail?" psThumbnailRenderer":"")} data-cut-height-mm={cutHeightMm} aria-label={thumbnail?"Actual STL model thumbnail":"STL viewer without WebGL"}>
   <canvas ref={canvas} role="img" aria-label="Canvas projection of uploaded STL geometry"
    onPointerDown={e=>{drag.current={x:e.clientX,yaw};e.currentTarget.setPointerCapture(e.pointerId);}}
    onPointerMove={e=>{if(drag.current)setYaw(drag.current.yaw+(e.clientX-drag.current.x)*.008);}}
    onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}
    onWheel={e=>{e.preventDefault();setZoom(z=>cap(z*(e.deltaY<0?1.08:.92),.4,2.7));}}/>
-  {!thumbnail&&<div className="psFallbackInfo">2D STL geometry preview <small>WebGL unavailable · drag to rotate</small></div>}
+  {!thumbnail&&<><div className="psFallbackInfo">2D STL geometry preview <small>WebGL unavailable · drag to rotate</small></div><button className="ocFallbackFit" type="button" onClick={()=>{setZoom(1);setYaw(.7);}}>Reset camera</button></>}
   {!triangles.length&&<p className="psFallbackError">{error||"Preparing geometric projection…"}</p>}
  </div>;
 }
