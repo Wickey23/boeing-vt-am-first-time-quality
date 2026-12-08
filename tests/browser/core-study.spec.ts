@@ -257,6 +257,14 @@ test("LPBF thermal history: source-bound transient timeline synchronizes model c
  await page.getByRole("slider",{name:"3D thermal history position"}).fill("7");
  await expect(page.getByRole("slider",{name:"Thermal slab timeline"})).toHaveValue("7");
  await expect(cut).toHaveAttribute("data-cut-height-mm","20");
+ await openBuildPanel(page,"Thermal deformation");
+ await page.getByLabel("Stress-free reference (°C)",{exact:true}).fill("15");
+ await page.getByLabel("Declared upward-clearance allowance (mm)",{exact:true}).fill("0.0001");
+ await page.getByRole("checkbox",{name:/I reviewed the hypothetical elastic/}).check();
+ await page.getByRole("button",{name:"Calculate thermal deformation"}).click();
+ await expect(page.getByText("Modeled upward displacement exceeds declared allowance. Engineering review required.",{exact:true})).toBeVisible({timeout:60000});
+ await expect(page.getByRole("button",{name:"Exit deformation"})).toBeVisible();
+ await expect(cut).toHaveAttribute("data-cut-height-mm","20");
  await page.getByRole("button",{name:"Export evidence",exact:true}).click();
  const d=page.waitForEvent("download");await page.getByRole("button",{name:"Export complete JSON evidence"}).click();
  const data=JSON.parse(await readFile((await (await d).path())!,"utf8"));
@@ -264,6 +272,9 @@ test("LPBF thermal history: source-bound transient timeline synchronizes model c
  expect(data.transientThermalStudy.result.mesh.virtualSlabs).toBe(8);
  expect(data.transientThermalStudy.result.summary.absorbedEnergyJ).toBe(0);
  expect(data.transientThermalStudy.result.summary.peakSolidTemperatureC).toBeCloseTo(25,6);
+ expect(data.thermalDeformationStudy.sourceSha256).toBe(data.source.fileHashSha256);
+ expect(data.thermalDeformationStudy.clearanceStatus).toBe("EXCEEDS_DECLARED_CLEARANCE");
+ expect(data.failureAssessment.findings.some((f:{code:string})=>f.code==="UPWARD_CLEARANCE")).toBe(true);
 });
 
 test("Guided demo visits every top-level stage in order and returns to the immediate previous tab",async({page})=>{
